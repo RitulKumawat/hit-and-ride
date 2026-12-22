@@ -6,7 +6,9 @@ struct Effects {
     std::vector<Puff> all; uint32_t n=1; std::vector<float> owed; float R(){ n=n*1664525u+1013904223u; return (n>>8)/16777216.f; } float Q(){ return R()*2-1; }
     void add(const Puff&q){ if(all.size()<1500) all.push_back(q); }
     void step(float dt){ size_t k=0; for(auto&q:all){ q.age+=dt; if(q.age>=q.life) continue; q.v.y-=q.grav*dt; q.v*=expf(-q.drag*dt); q.p+=q.v*dt; q.rot+=q.spin*dt; all[k++]=q; } all.resize(k); }
-    void draw(std::vector<Sprite>&o,float3 eye) const { for(auto&q:all){ float u=q.age/q.life; if(q.kind==2){ float sp=length(q.v); o.push_back({make_float4(q.p,q.s0),make_float4(q.col*(1-u*u),1),simd_make_float4(atan2f(q.v.y,1e-3f+sp),2,1+std::min(9.f,sp*.35f),q.seed)}); continue; } float in=std::min(1.f,u*7), a=q.a*in*(1-u)*(1-u), d=length(q.p-eye); a*=std::clamp((d-.5f)/1.6f,0.f,1.f); if(a>.004f) o.push_back({make_float4(q.p,q.s0+(q.s1-q.s0)*sqrtf(u)),make_float4(q.col,a),simd_make_float4(q.rot,0,1,q.seed)}); } }
+    void draw(std::vector<Sprite>&o,const Camera&c,float3 move,float open) const { const float3 eye=c.eye, fd=normalize(c.at-c.eye), rt=normalize(cross(v3(0,1,0),fd)), up=cross(fd,rt); for(auto&q:all){ float u=q.age/q.life;
+        if(q.kind==2){ float3 v=q.v-move; float x=dot(v,rt), y=dot(v,up), d=length(q.p-eye), thick=std::max(q.s0*.42f,d*.0008f), half=std::max(thick,.5f*open*hypotf(x,y)); o.push_back({make_float4(q.p,thick),make_float4(q.col*((1-u*u)*1.5f),1),simd_make_float4(atan2f(y,x),2,std::min(half/thick,60.f),q.seed)}); continue; }          /* a spark is a line: as long as its way across the picture while the shutter is open */
+        float in=std::min(1.f,u*7), a=q.a*in*(1-u)*(1-u), d=length(q.p-eye); a*=std::clamp((d-.5f)/1.6f,0.f,1.f); if(a>.004f) o.push_back({make_float4(q.p,q.s0+(q.s1-q.s0)*sqrtf(u)),make_float4(q.col,a),simd_make_float4(q.rot,0,1,q.seed)}); } }
     // light that reaches a cloud at this place: sky and sun by day, the street lamps by night
     static float3 lightAt(const World&w,float3 p){ const TrackDef&d=w.trk.def; if(d.night<.5f){ float3 s=d.sun; return s*.055f+v3(.10f,.115f,.14f)*(d.biome==COAST?.9f:1.5f); } float3 c=v3(.012f,.013f,.017f); for(auto&l:w.props.lamps){ float3 q=l.posR.xyz-p; float r2=dot(q,q),R2=l.posR.w*l.posR.w; if(r2<R2){ float a=1-r2/R2; c+=l.col.xyz*(a*a/(r2+3)*.055f); } } return c; }
     // what the wheels throw up, for every bike near the camera
@@ -26,5 +28,5 @@ struct Effects {
     void sparks(float3 p,float3 v,int n){ for(int i=0;i<n;i++){ Puff q={}; q.kind=2; q.p=p+v3(Q()*.15f,R()*.2f,Q()*.15f); q.v=v*(.4f+.5f*R())+v3(Q()*3.2f,1.0f+3.5f*R(),Q()*3.2f); q.life=.25f+.55f*R(); q.s0=.014f+.012f*R(); q.grav=9.8f; q.drag=.6f; q.col=v3(1,.52f+.2f*R(),.16f)*(22+20*R()); q.seed=R(); add(q); } }
 };
 // everything loose in the air for one camera: clouds, sparks, rain. Used by the game and by the recorder
-struct Show { Effects fx; std::vector<Sprite> spr; float rain=0;
-    void step(const Race&g,const World&w,float dt,float3 eye,bool cut){ if(cut) fx.all.clear(); fx.ride(g,w,dt,eye); if(dt>0) fx.bangs(g,w,eye); fx.step(dt); spr.clear(); fx.draw(spr,eye); float in=w.trk.def.biome==CITY&&!w.trk.roofed(g.b[0].s); rain=cut?in:rain+(in-rain)*(1-expf(-dt*5)); } };
+struct Show { Effects fx; std::vector<Sprite> spr; float rain=0; float3 last=v3(0,0,0);
+    void step(const Race&g,const World&w,float dt,const Camera&c,bool cut){ const float3 eye=c.eye, move=cut||dt<1e-5f||length(eye-last)>6?v3(0,0,0):(eye-last)/dt; last=eye; if(cut) fx.all.clear(); fx.ride(g,w,dt,eye); if(dt>0) fx.bangs(g,w,eye); fx.step(dt); spr.clear(); fx.draw(spr,c,move,std::min(dt,.02f)*.7f); float in=w.trk.def.biome==CITY&&!w.trk.roofed(g.b[0].s); rain=cut?in:rain+(in-rain)*(1-expf(-dt*5)); } };
