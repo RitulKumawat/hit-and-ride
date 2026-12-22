@@ -9,11 +9,12 @@ struct Input { float throttle=0, brake=0, steer=0; };
 struct Bike {                 // plain data, so a ride can be saved and replayed
     float x=0, z=0, y=0;      // ground contact point
     float yaw=0, lean=0, pitch=0, speed=0, steer=0, wheel=0, throttle=0, brake=0;
+    float grade=0, vy=0;      // slope under the wheels, suspension
 };
 
 struct Game {
     Bike p; float t=0;
-    void reset(){ p={}; p.z=20; p.x=road_x(p.z)+1.8f; p.yaw=atan(road_dx(p.z)); p.speed=0; t=0; }
+    void reset(){ p={}; p.z=20; p.x=road_x(p.z)+1.8f; p.yaw=atan(road_dx(p.z)); p.speed=0; p.y=road_y(p.z); t=0; }
     static float mix(float a,float b,float k){ return a+(b-a)*k; }
     void step(Input in){
         t+=DT; Bike&b=p;
@@ -29,9 +30,14 @@ struct Game {
         b.yaw += yawRate*DT;
         b.x += sin(b.yaw)*b.speed*DT; b.z += cos(b.yaw)*b.speed*DT;
         b.pitch=mix(b.pitch,-(b.throttle*std::min(1.f,20/std::max(b.speed,10.f))*0.05f-b.brake*std::min(1.f,b.speed/10)*0.055f),1-exp(-DT*7));
+        // wheels on the ground: height and slope come from the same function that draws the hills
+        float sx=sin(b.yaw)*.73f, sz=cos(b.yaw)*.73f, hf=ground(b.x+sx,b.z+sz), hr=ground(b.x-sx,b.z-sz), want=(hf+hr)/2;
+        b.grade=mix(b.grade,atan2(hf-hr,1.46f),1-exp(-DT*14)); b.vy+=((want-b.y)*900-b.vy*46)*DT; b.y+=b.vy*DT; if(b.y<want-.06f){ b.y=want-.06f; b.vy=std::max(b.vy,0.f); }
+        float off=sstep(5.3f,7.f,std::abs(road_d(b.x,b.z))); b.speed-=off*b.speed*.55f*DT; b.speed=std::max(0.f,b.speed-sin(b.grade)*G*DT);
         b.wheel=fmod(b.wheel+b.speed*DT/0.31f,6.2831853f);
     }
-    float lateral()const{ return (p.x-road_x(p.z))*cos(atan(road_dx(p.z))); }
+    static float ground(float x,float z){ return terrain(x,z,9); }
+    float lateral()const{ return road_d(p.x,p.z); }
     // a rider that follows its lane: used for test shots and later for rivals
     Input autopilot(float lane,float vmax)const{
         float look=std::max(12.f,p.speed*0.75f), z=p.z+look*cos(p.yaw), th=atan(road_dx(z));

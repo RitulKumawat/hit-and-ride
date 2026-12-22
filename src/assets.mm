@@ -1,0 +1,43 @@
+#include "assets.h"
+#include "math.h"
+#include <unordered_map>
+#define CGLTF_IMPLEMENTATION
+#include "../third_party/cgltf.h"
+#include "../third_party/stb_image.h"
+int Skin::find(const char*n)const{ for(size_t i=0;i<name.size();i++) if(name[i].find(n)!=std::string::npos) return int(i); fprintf(stderr,"no bone %s\n",n); exit(1); }
+static uint8_t u8(float x){ return uint8_t(std::min(255.f,std::max(0.f,x*255+.5f))); }
+static uint8_t srgb8(float x){ return u8(x<=.0031308f?12.92f*x:1.055f*powf(x,1/2.4f)-.055f); }
+Model loadModel(const std::string&path){
+    cgltf_options o{}; cgltf_data*d=nullptr; Model m;
+    if(cgltf_parse_file(&o,path.c_str(),&d)||cgltf_load_buffers(&o,d,path.c_str())||cgltf_validate(d)){ fprintf(stderr,"cannot read %s\n",path.c_str()); exit(1); }
+    std::string dir=path.substr(0,path.rfind('/')+1);
+    for(size_t i=0;i<d->images_count;i++){ auto&im=d->images[i]; m.imgFile.push_back(im.uri?dir+im.uri:""); std::vector<uint8_t> b; if(im.buffer_view){ auto p=cgltf_buffer_view_data(im.buffer_view); b.assign(p,p+im.buffer_view->size); } m.imgData.push_back(b); }
+    auto img=[&](cgltf_texture_view&t){ return t.texture&&t.texture->image?int(t.texture->image-d->images):-1; };
+    for(size_t ni=0;ni<d->nodes_count;ni++){ auto&n=d->nodes[ni]; if(!n.mesh) continue; float w[16]; cgltf_node_transform_world(&n,w); bool sk=n.skin!=nullptr;
+        for(size_t pi=0;pi<n.mesh->primitives_count;pi++){ auto&p=n.mesh->primitives[pi]; Part part; part.node=n.mesh->name?n.mesh->name:""; auto mt=p.material; 
+            float base[4]={1,1,1,1}, met=0, rough=.6f; 
+            if(mt){ part.mat=mt->name?mt->name:""; auto&r=mt->pbr_metallic_roughness; memcpy(base,r.base_color_factor,16); met=r.metallic_factor; rough=r.roughness_factor; part.base=img(r.base_color_texture); part.arm=img(r.metallic_roughness_texture); part.nor=img(mt->normal_texture); part.alpha=mt->alpha_mode!=cgltf_alpha_mode_opaque; }
+            const cgltf_accessor*P=0,*N=0,*T=0,*J=0,*W=0; for(size_t a=0;a<p.attributes_count;a++){ auto&at=p.attributes[a]; if(at.type==cgltf_attribute_type_position)P=at.data; if(at.type==cgltf_attribute_type_normal)N=at.data; if(at.type==cgltf_attribute_type_texcoord&&at.index==0)T=at.data; if(at.type==cgltf_attribute_type_joints&&at.index==0)J=at.data; if(at.type==cgltf_attribute_type_weights&&at.index==0)W=at.data; }
+            if(!P) continue; part.g.v.resize(P->count);
+            for(size_t i=0;i<P->count;i++){ Vtx&v=part.g.v[i]; float a[4]={}; cgltf_accessor_read_float(P,i,a,3);
+                if(sk) v.p={a[0],a[1],a[2]}; else v.p={w[0]*a[0]+w[4]*a[1]+w[8]*a[2]+w[12],w[1]*a[0]+w[5]*a[1]+w[9]*a[2]+w[13],w[2]*a[0]+w[6]*a[1]+w[10]*a[2]+w[14]};
+                float b[4]={0,1,0,0}; if(N) cgltf_accessor_read_float(N,i,b,3); float3 nn= sk? v3(b[0],b[1],b[2]) : v3(w[0]*b[0]+w[4]*b[1]+w[8]*b[2],w[1]*b[0]+w[5]*b[1]+w[9]*b[2],w[2]*b[0]+w[6]*b[1]+w[10]*b[2]); nn=normalize(nn); v.n={nn.x,nn.y,nn.z};
+                float t[2]={}; if(T) cgltf_accessor_read_float(T,i,t,2); v.uv={t[0],t[1]}; v.col={srgb8(base[0]),srgb8(base[1]),srgb8(base[2]),u8(base[3])}; v.mr={u8(met),u8(rough),0,0};
+                cgltf_uint j[4]={}; float q[4]={1,0,0,0}; if(J) cgltf_accessor_read_uint(J,i,j,4); if(W) cgltf_accessor_read_float(W,i,q,4); v.jn={uint8_t(j[0]),uint8_t(j[1]),uint8_t(j[2]),uint8_t(j[3])}; float s=q[0]+q[1]+q[2]+q[3]; if(s<=0)s=1; v.wt={u8(q[0]/s),u8(q[1]/s),u8(q[2]/s),u8(q[3]/s)}; }
+            size_t c=p.indices?p.indices->count:P->count; part.g.i.resize(c); for(size_t i=0;i<c;i++) part.g.i[i]=p.indices?uint32_t(cgltf_accessor_read_index(p.indices,i)):uint32_t(i);
+            m.parts.push_back(std::move(part)); } }
+    if(d->skins_count){ auto&s=d->skins[0]; for(size_t i=0;i<s.joints_count;i++){ float b[16]; cgltf_accessor_read_float(s.inverse_bind_matrices,i,b,16); float4x4 M; memcpy(&M,b,64); M=simd_inverse(M); m.skin.bind.push_back(M.columns[3].xyz); m.skin.name.push_back(s.joints[i]->name?s.joints[i]->name:""); int par=-1; for(size_t k=0;k<s.joints_count;k++) if(s.joints[k]==s.joints[i]->parent) par=int(k); m.skin.parent.push_back(par); } }
+    cgltf_free(d); return m;
+}
+static id<MTLTexture> make(id<MTLDevice> d,id<MTLCommandQueue> q,uint8_t*px,int w,int h,bool srgb){
+    MTLTextureDescriptor*t=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:srgb?MTLPixelFormatRGBA8Unorm_sRGB:MTLPixelFormatRGBA8Unorm width:w height:h mipmapped:YES]; t.usage=MTLTextureUsageShaderRead; id<MTLTexture> x=[d newTextureWithDescriptor:t];
+    [x replaceRegion:MTLRegionMake2D(0,0,w,h) mipmapLevel:0 withBytes:px bytesPerRow:w*4]; id<MTLCommandBuffer> cb=[q commandBuffer]; id<MTLBlitCommandEncoder> b=[cb blitCommandEncoder]; [b generateMipmapsForTexture:x]; [b endEncoding]; [cb commit]; return x;
+}
+id<MTLTexture> loadTex(id<MTLDevice> d,id<MTLCommandQueue> q,const std::string&f,bool srgb){ int w,h,c; uint8_t*p=stbi_load(f.c_str(),&w,&h,&c,4); if(!p){ fprintf(stderr,"cannot read %s\n",f.c_str()); exit(1);} auto t=make(d,q,p,w,h,srgb); stbi_image_free(p); return t; }
+id<MTLTexture> modelTex(id<MTLDevice> d,id<MTLCommandQueue> q,const Model&m,int i,bool srgb){ if(i<0) return nil; if(!m.imgFile[i].empty()) return loadTex(d,q,m.imgFile[i],srgb); int w,h,c; uint8_t*p=stbi_load_from_memory(m.imgData[i].data(),int(m.imgData[i].size()),&w,&h,&c,4); if(!p) return nil; auto t=make(d,q,p,w,h,srgb); stbi_image_free(p); return t; }
+Mesh upload(id<MTLDevice> d,const Geo&g){ Mesh m; if(g.i.empty()) return m; m.vb=[d newBufferWithBytes:g.v.data() length:g.v.size()*sizeof(Vtx) options:MTLResourceStorageModeShared]; m.ib=[d newBufferWithBytes:g.i.data() length:g.i.size()*4 options:MTLResourceStorageModeShared]; m.count=int(g.i.size()); return m; }
+void append(Geo&a,const Geo&b){ uint32_t o=uint32_t(a.v.size()); a.v.insert(a.v.end(),b.v.begin(),b.v.end()); a.i.reserve(a.i.size()+b.i.size()); for(auto i:b.i) a.i.push_back(i+o); }
+// Fewer triangles for far-away or repeated things: snap points to a grid and drop what collapses.
+Geo decimate(const Geo&g,float cell){ std::unordered_map<uint64_t,uint32_t> m; Geo o; std::vector<uint32_t> r(g.v.size());
+    for(size_t i=0;i<g.v.size();i++){ auto&v=g.v[i]; auto k=[&](float x){ return uint64_t(int64_t(floorf(x/cell))+(1<<19))&0xfffff; }; uint64_t key=k(v.p.x)|k(v.p.y)<<20|k(v.p.z)<<40; key^=uint64_t((v.n.x>0)|(v.n.y>0)<<1|(v.n.z>0)<<2)<<61; auto it=m.find(key); if(it==m.end()){ it=m.emplace(key,uint32_t(o.v.size())).first; o.v.push_back(v);} r[i]=it->second; }
+    for(size_t i=0;i<g.i.size();i+=3){ uint32_t a=r[g.i[i]],b=r[g.i[i+1]],c=r[g.i[i+2]]; if(a!=b&&b!=c&&a!=c){ o.i.push_back(a);o.i.push_back(b);o.i.push_back(c);} } return o; }

@@ -18,14 +18,15 @@ static Camera cameraFor(const Game&g,int mode,Camera*prev,float dt){
     if(mode==2){ c.eye=pos+f*4.2f-r*1.1f+float3{0,.7f,0}; c.at=pos+float3{0,.9f,0}; c.fov=48; }
     if(mode==3){ c.eye=pos+f*.25f+float3{0,1.45f,0}+r*(b.lean*.6f); c.at=c.eye+f*10-float3{0,1.2f,0}; c.fov=78; c.roll=-b.lean*.8f; }
     if(prev&&mode==0&&dt>0){ float k=1-expf(-dt*9); float3 want=c.eye-pos, had=prev->eye; c.eye=pos+had+(want-had)*k; c.fov=prev->fov+(c.fov-prev->fov)*k; c.roll=prev->roll+(c.roll-prev->roll)*k; }
+    { float gh=terrain(c.eye.x,c.eye.z,8)+.45f; if(c.eye.y<gh) c.eye.y=gh; }
     if(prev){ *prev=c; prev->eye=c.eye-pos; } return c;
 }
 static std::string root;
 static id<MTLTexture> target(Renderer&R,int w,int h){ MTLTextureDescriptor*d=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB width:w height:h mipmapped:NO]; d.usage=MTLTextureUsageRenderTarget|MTLTextureUsageShaderRead; d.storageMode=MTLStorageModeShared; return [R.dev newTextureWithDescriptor:d]; }
 static int offline(int argc,char**argv,int W,int H){
-    std::string clip,shot,replay; float secs=10,at=6,lane=1.8f,vmax=52,from=0; int cam=0; 
-    for(int i=1;i+1<argc;i++){ std::string a=argv[i]; auto v=argv[i+1]; if(a=="--clip")clip=v; if(a=="--shot")shot=v; if(a=="--replay")replay=v; if(a=="--secs")secs=atof(v); if(a=="--at")at=atof(v); if(a=="--cam")cam=atoi(v); if(a=="--vmax")vmax=atof(v); if(a=="--from")from=atof(v); }
-    Renderer R; R.init(root,W,H); id<MTLTexture> tex=target(R,W,H); std::vector<uint8_t> px(W*H*4);
+    std::string clip,shot,replay,sky="evening_road_01_puresky"; float secs=10,at=6,lane=1.8f,vmax=52,from=0; int cam=0; 
+    for(int i=1;i+1<argc;i++){ std::string a=argv[i]; auto v=argv[i+1]; if(a=="--clip")clip=v; if(a=="--shot")shot=v; if(a=="--replay")replay=v; if(a=="--secs")secs=atof(v); if(a=="--at")at=atof(v); if(a=="--cam")cam=atoi(v); if(a=="--vmax")vmax=atof(v); if(a=="--from")from=atof(v); if(a=="--sky")sky=v; }
+    Renderer R; R.init(root,W,H,W,H,sky); id<MTLTexture> tex=target(R,W,H); std::vector<uint8_t> px(W*H*4);
     std::vector<Bike> ride; if(!replay.empty()){ FILE*f=fopen(replay.c_str(),"rb"); if(!f)return 1; Bike b; while(fread(&b,sizeof b,1,f)==1) ride.push_back(b); fclose(f); secs=std::min(secs,ride.size()/60.f-from); }
     Game g; g.reset(); g.p.speed=30; Camera pc; bool first=true; FILE*pipe=nullptr;
     if(!clip.empty()){ char cmd[1200]; snprintf(cmd,sizeof cmd,"ffmpeg -v error -y -f rawvideo -pix_fmt bgra -s %dx%d -r 60 -i - -c:v h264_videotoolbox -b:v 40M -pix_fmt yuv420p -movflags +faststart '%s'",W,H,clip.c_str()); pipe=popen(cmd,"w"); }
@@ -33,7 +34,7 @@ static int offline(int argc,char**argv,int W,int H){
     for(int i=0;i<=n;i++){ @autoreleasepool{
         if(!ride.empty()){ g.p=ride[std::min<size_t>(size_t(from*60)+i,ride.size()-1)]; g.t=i/60.f; } else { g.step(g.autopilot(lane,vmax)); g.step(g.autopilot(lane,vmax)); }
         Camera c=cameraFor(g,cam,&pc,first?0:1/60.f); first=false;
-        if(shot.size()&&i<n-12) continue;        // only the last frames matter for a still
+        if(shot.size()&&i<n-24) continue;        // only the last frames matter for a still
         id<MTLCommandBuffer> cb=[R.q commandBuffer]; R.render(g,c,tex,cb); [cb commit]; [cb waitUntilCompleted];
         [tex getBytes:px.data() bytesPerRow:W*4 fromRegion:MTLRegionMake2D(0,0,W,H) mipmapLevel:0];
         if(pipe) fwrite(px.data(),1,px.size(),pipe);
@@ -55,7 +56,7 @@ static std::set<int> keys; static int camMode=0; static bool restart=false;
 - (void)applicationDidFinishLaunching:(NSNotification*)n{
     win=[[NSWindow alloc]initWithContentRect:NSMakeRect(0,0,1600,900) styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable backing:NSBackingStoreBuffered defer:NO];
     view=[View new]; view.wantsLayer=YES; win.contentView=view; win.title=@"video 11 prototype"; [win center]; [win makeKeyAndOrderFront:nil]; [win makeFirstResponder:view]; [NSApp activateIgnoringOtherApps:YES];
-    R.init(root,1920,1080); CAMetalLayer*l=(CAMetalLayer*)view.layer; l.device=R.dev; l.pixelFormat=MTLPixelFormatBGRA8Unorm_sRGB; l.drawableSize=CGSizeMake(1920,1080); l.framebufferOnly=YES;
+    R.init(root,1280,720,1920,1080,"evening_road_01_puresky"); CAMetalLayer*l=(CAMetalLayer*)view.layer; l.device=R.dev; l.pixelFormat=MTLPixelFormatBGRA8Unorm_sRGB; l.drawableSize=CGSizeMake(1920,1080); l.framebufferOnly=YES;
     g.reset(); last=CACurrentMediaTime(); NSString*d=[@(root.c_str()) stringByAppendingPathComponent:@"rides"]; [[NSFileManager defaultManager]createDirectoryAtPath:d withIntermediateDirectories:YES attributes:nil error:nil];
     NSDateFormatter*df=[NSDateFormatter new]; df.dateFormat=@"yyyyMMdd-HHmmss"; rec=fopen([d stringByAppendingFormat:@"/%@.bin",[df stringFromDate:[NSDate date]]].UTF8String,"wb");
     timer=[NSTimer timerWithTimeInterval:1/240. target:self selector:@selector(frame) userInfo:nil repeats:YES]; [[NSRunLoop mainRunLoop]addTimer:timer forMode:NSRunLoopCommonModes];
