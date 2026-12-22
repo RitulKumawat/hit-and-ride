@@ -8,9 +8,11 @@ constexpr float DT=1.f/120, G=9.81f;
 
 struct Input { float throttle=0, brake=0, steer=0; bool reset=false, hit=false, kick=false, manual=false; };      // manual = a person is steering: nothing helps along
 struct Feel { float up=2.2f, back=8.0f, flip=9.0f, curve=.40f, roll0=13, roll1=8.0f, tight=4.0f; }; extern Feel FEEL;                // how the bars answer to a key: how fast they turn, come back, change sides
-struct Pack { float base=.73f, near=.17f, far=.24f, ahead=.06f, first=65, every=90, chase=38, arrest=5.5f; }; extern Pack PACK;    // how fast the others ride, how much they wait for us, how often the police comes and how long it takes to be arrested (seconds)
+struct Pack { float base=.78f, near=.17f, far=.24f, ahead=.06f, first=60, every=95, chase=45, arrest=3.4f; }; extern Pack PACK;    // how fast the others ride, how much they wait for us, how often the police comes and how long it takes to be arrested (seconds)
 
 constexpr float SHARP=2.4f;        // our bikes turn this much harder than real ones at the same angle: 30 degrees are enough for the tightest bend
+struct Arcade { float turn=1.5f, scrub=6, coast=4, brake=1.3f, rail=16; }; extern Arcade ARC;          // only for a person: a key held down turns this much harder still; a hard turn costs speed (m/s2); how fast the bike slows with the throttle shut; stronger brakes; how hard he may hit a barrier (m/s)
+inline float bite(float steer){ return 1+(ARC.turn-1)*sstep(.35f,1,fabsf(steer)); }                 // small corrections stay gentle
 
 struct Seat { float3 grip={32.5f,110.5f,21.5f}, hip={0,93.5f,-33}, peg={23.5f,40.5f,-33}; float fwd=.44f, toe=-.42f; };      // where hands, hips and feet go (centimetres), how far the back leans (radians), how far the toes point down
 struct BikeSpec {                // what makes one bike ride differently from another
