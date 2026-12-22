@@ -1,58 +1,108 @@
+// Riding, touching, hitting. Falls are in crash.cpp, the minds of the others in rivals.cpp.
 #include "race.h"
 static float mix(float a,float b,float k){ return a+(b-a)*k; }
 static float ease(float rate){ return 1-expf(-DT*rate); }
-const std::vector<BikeSpec>& bikeList(){
-    static const std::vector<BikeSpec> L={ {"naked","VANDAL 900","Street triple",9.5f,452,.00160f,10.5f,.93f} };
-    return L;
-}
+Feel FEEL;
+
 void Race::place(Body&k,float s,float d,float speed) const {
-    float3 p=trk->at(s,d); const Body o=k; k={}; k.bike=o.bike; k.gear=o.gear; k.wheel=o.wheel; k.lap=o.lap; k.sect=o.sect; k.place=o.place; k.lapT0=o.lapT0; k.last=o.last; k.best=o.best; k.done=o.done;
+    float3 p=trk->at(s,d); const Body o=k; k={}; k.bike=o.bike; k.gear=o.gear; k.wheel=o.wheel; k.lap=o.lap; k.sect=o.sect; k.place=o.place; k.lapT0=o.lapT0; k.last=o.last; k.best=o.best; k.done=o.done; k.who=o.who; k.weapon=o.weapon; k.falls=o.falls; k.kos=o.kos; k.hp=std::max(o.hp,.6f); k.safe=2;
     k.x=p.x; k.z=p.z; k.y=p.y; k.s=trk->wrapS(s); k.d=d; k.hint=trk->wrap(int(k.s/trk->ds)); k.yaw=trk->dir(k.hint); k.speed=speed; k.prog=o.prog;
 }
-void Race::start(const Track&tr,int riders,float wait){
-    trk=&tr; t=0; clock=-wait; laps=tr.def.laps; events.clear(); b.assign(riders,{});
-    for(int i=0;i<riders;i++){ float back=8+6.5f*(i/2); b[i].bike=0; place(b[i],-back,i%2?-1.9f:1.9f,0); b[i].prog=-back; }
+void Race::start(const Track&tr,int riders,float wait,int cars,uint32_t sd){
+    trk=&tr; t=copAt=copT=slow=caught=0; tick=0; clock=-wait; laps=tr.def.laps; busted=false; seed=sd?sd:1; events.clear(); b.assign(riders,{}); mind.assign(riders,{}); doll.assign(riders,{}); const int cop=riders>COP()?COP():-1, grid=cop>0?cop:riders;
+    // the player starts at the back: more to overtake
+    for(int i=0;i<riders;i++){ int slot=i==0?grid-1:i-1; float back=8+4.6f*slot; b[i].who=i; if(i==cop){ b[i].state=AWAY; b[i].weapon=BATON; continue; } place(b[i],-back,slot%2?-1.9f:1.9f,0); b[i].prog=-back; b[i].hp=1; b[i].safe=0; b[i].weapon=riderList()[i].weapon; Mind&m=mind[i]; m.habit=rnd()*2-1; m.late=.08f+.45f*rnd()*(1.2f-riderList()[i].skill); m.rest=9+16*rnd(); m.lane=b[i].d; }
+    car.assign(cars,{}); const auto&CL=carList(); auto fits=[&](int m){ return CL[m].where>>tr.def.biome&1?CL[m].share:0; }; int kinds=0; for(int m=0;m<int(CL.size());m++) kinds+=fits(m); for(int i=0;i<cars;i++){ Car&c=car[i]; c.way=i%2?-1:1; float room=trk->len-420; c.s=trk->wrapS(300+room*((i/2+.15f+.7f*rnd())/std::max(1,(cars+1)/2))); c.d=c.way*trk->def.half*.52f; c.want=c.v=13+7*rnd(); int r=int(rnd()*kinds); while(r>=fits(c.model)) r-=fits(c.model++); c.tint=int(rnd()*97); c.hint=-1; }
+    copAt=cop>0?52+40*rnd():0;
 }
-void Race::move(int i,const Input&in){
+float3 Race::focus(int i) const { const Body&k=b[i]; if(k.state==RIDING||k.state==MOUNT||k.state==AWAY||doll.empty()) return v3(k.x,k.y,k.z); return doll[i].p[0]-v3(0,.45f,0); }
+
+// laps, thirds of a lap, the finish
+void Race::count(int i,float s){
+    Body&k=b[i]; const Track&T=*trk; k.prog+=gap(s,k.s); k.s=s; if(k.done||clock<0||i==COP()) return;
+    if(k.sect<2&&k.prog>=(k.lap+(k.sect+1)/3.f)*T.len){ k.sect++; events.push_back({SPLIT,i,clock-k.lapT0}); }
+    if(k.prog>=(k.lap+1)*T.len){ float at=clock-(k.prog-(k.lap+1)*T.len)/std::max(1.f,k.speed); k.last=at-k.lapT0; k.best=k.best>0?std::min(k.best,k.last):k.last; k.lapT0=at; k.lap++; k.sect=0; events.push_back({LAP,i,k.last}); if(laps>0&&k.lap>=laps){ k.done=at; events.push_back({FINISH,i,at}); } }
+}
+static void sideways(const Track&T,Body&k,float m){ float2 r=simd_make_float2(T.t[k.hint].y,-T.t[k.hint].x); k.x+=r.x*m; k.z+=r.y*m; k.d+=m; }
+
+void Race::move(int i,Input in){
     Body&k=b[i]; const Track&T=*trk; const BikeSpec&B=bikeList()[k.bike]; const float H=T.def.half, v=k.speed;
     if(clock<0){ k.throttle=mix(k.throttle,in.throttle,ease(9)); k.rpm=mix(k.rpm,.13f+.70f*in.throttle*(.86f+.14f*sinf(t*19+i)),ease(in.throttle>.1f?7:3)); k.brake=0; return; }          // on the grid: only the engine answers
+    for(float*q:{&k.cool,&k.sore,&k.safe}) *q=std::max(0.f,*q-DT); k.hp=std::min(1.f,k.hp+.022f*DT); k.wob*=expf(-1.5f*DT); k.shove*=expf(-4.5f*DT);
     auto q=T.project(k.x,k.z,k.hint); float th=atan2f(lerpf(T.t[q.i].x,T.t[T.wrap(q.i+1)].x,.5f),lerpf(T.t[q.i].y,T.t[T.wrap(q.i+1)].y,.5f)), e=remainderf(k.yaw-th,6.2831853f), a=fabsf(q.d); k.off=sstep(H+.1f,H+2.2f,a);
+    // the bike brakes for bends by itself unless the rider wants to do it alone
+    if(i==0&&help&&!k.done){ float lim=T.val(T.vmax,k.s+v*.10f)*1.01f, over=v-lim; if(over>0){ in.brake=std::max(in.brake,std::clamp(over*.30f,0.f,1.f)); if(over>.8f) in.throttle=0; else in.throttle=std::min(in.throttle,.4f); } }
     // engine, gears, brakes, air, hills
-    const float top=B.top(); static const float gear[7]={0,.36f,.52f,.66f,.79f,.91f,1.06f}; float r=v/(top*gear[k.gear]); if(r>.97f&&k.gear<6&&in.throttle>.3f) k.gear++; else if(k.gear>1&&v<top*gear[k.gear-1]*.80f) k.gear--; r=v/(top*gear[k.gear]);
-    k.rpm=mix(k.rpm,std::clamp(std::max(r,.14f+.55f*in.throttle*std::max(0.f,1-v/9)),.12f,1.02f),ease(14));
-    k.throttle=mix(k.throttle,in.throttle,ease(8)); k.brake=mix(k.brake,in.brake,ease(10));
-    float acc=k.throttle*std::min(B.pull,B.power/std::max(v,8.f))*(1-.45f*k.off)-k.brake*B.brake*(1-.5f*k.off)-B.drag*v*v-.25f-(1-k.throttle)*.9f*std::min(1.f,v/6)-sinf(k.grade)*G-k.off*(.20f*v+.5f);
-    k.speed=std::max(0.f,v+acc*DT);
-    // steering: a key press asks for an angle across the road, and the bike leans to get it. In a bend it follows the road most
-    // of the way by itself; the rest is up to the rider. That is what makes it rideable at 200 km/h on a keyboard.
-    float up=fabsf(in.steer)>fabsf(k.steer)&&in.steer*k.steer>=0?3.4f:7.5f; k.steer+=std::clamp(in.steer-k.steer,-up*DT,up*DT);
-    float cv=T.val(T.curv,q.s+v*.10f), follow=cv*v*cosf(e)/std::max(.3f,1-cv*q.d), eMax=lerpf(.44f,.16f,sstep(8,60,v)), turn; bool road=a<H+2.5f&&fabsf(e)<1.1f;
-    turn=road?follow*.80f+2.5f*(k.steer*eMax-e):k.steer*std::min(1.5f,11/std::max(v,1.f));
-    float most=B.lean*std::min(1.f,v/8)*(1-.35f*k.off), want=std::clamp(atanf(turn*v/G),-most,most); k.lean=mix(k.lean,want,ease(lerpf(8,5,sstep(10,60,v))));
-    float slow=std::max(0.f,1-v/8)*(v>.4f), rate=G*tanf(k.lean)/std::max(v,5.f)*(1-slow)+std::clamp(turn,-1.4f,1.4f)*slow; k.yaw=remainderf(k.yaw+rate*DT,6.2831853f);
-    k.x+=sinf(k.yaw)*k.speed*DT; k.z+=cosf(k.yaw)*k.speed*DT;
-    k.pitch=mix(k.pitch,-(k.throttle*std::min(1.f,18/std::max(v,9.f))*.055f-k.brake*std::min(1.f,v/10)*.055f),ease(7)); k.shake=mix(k.shake,k.off*std::min(1.f,v/20),ease(9));
-    // the crash barrier is solid
+    float boost=1; if(i&&i!=COP()&&!k.done) boost=1+.30f*std::clamp((b[0].prog-k.prog)/300,0.f,1.f)-.22f*std::clamp((k.prog-b[0].prog-60)/500,0.f,1.f); if(i==COP()) boost=1.35f;
+    const float top=B.top(), av=fabsf(v); static const float gear[7]={0,.36f,.52f,.66f,.79f,.91f,1.06f}; float r=av/(top*gear[k.gear]); if(r>.97f&&k.gear<6&&in.throttle>.3f) k.gear++; else if(k.gear>1&&av<top*gear[k.gear-1]*.80f) k.gear--; r=av/(top*gear[k.gear]);
+    k.rpm=mix(k.rpm,std::clamp(std::max(r,.14f+.55f*in.throttle*std::max(0.f,1-av/9)),.12f,1.02f),ease(14));
+    k.throttle=mix(k.throttle,in.throttle,ease(8)); k.brake=mix(k.brake,in.brake,ease(in.manual?22:10)); const float dir=v>=0?1:-1;
+    float push=k.throttle*std::min(B.pull,boost*B.power/std::max(av,8.f))*(1-.45f*k.off), hold_=k.brake*B.brake*(1-.5f*k.off)+B.drag*v*v+.25f+(1-k.throttle)*.9f*std::min(1.f,av/6)+k.off*(.20f*av+.5f)*(in.manual?.8f:1.f);
+    if(in.manual&&in.brake>.5f&&in.throttle<.1f&&v<.35f){ k.stuck+=DT; if(k.stuck>.22f||v<-.05f) k.speed=std::max(-4.2f,v-3.0f*DT); else k.speed=std::max(0.f,v-6*DT); k.brake=mix(k.brake,0,ease(30)); }          // standing still with the brake held: walk the bike backwards
+    else { if(in.manual) k.stuck=0; float acc=push-sinf(k.grade)*G*(av>.5f||push>0?1.f:0.f)-dir*hold_; float nv=v+acc*DT; if(push<=.01f&&nv*v<=0) nv=0; k.speed=in.manual?nv:std::max(0.f,nv); if(in.manual&&v<0&&in.throttle>.1f) k.speed=std::min(k.speed+6*DT,v+9*DT); }
+    float hold=1-.55f*std::min(1.f,k.wob);
+    if(in.manual){
+        // a person steers: a key leans the bike to that side, more the longer it is held; letting go brings it upright, and upright means straight ahead. The road does nothing.
+        const Feel&f=FEEL; float want=in.steer*hold, rate=fabsf(want)<.05f?f.back:want*k.steer<0?f.flip:f.up; k.steer+=std::clamp(want-k.steer,-rate*DT,rate*DT); float c=k.steer*(1-f.curve+f.curve*fabsf(k.steer));
+        float grip=G*tanf(B.lean)*(1-.40f*k.off), a_=std::min(av*av/f.tight,grip)*c, lean=atanf(a_/G)+(sinf(t*9.5f+i)*.16f+sinf(t*13)*.10f)*k.wob*std::min(1.f,av/12); k.lean=mix(k.lean,lean,ease(lerpf(f.roll0,f.roll1,sstep(12,60,av))));
+        float rate_=v>=0?std::clamp(G*tanf(k.lean)/std::max(av,.6f),-av/2.6f,av/2.6f):-k.steer*av/2.8f; k.yaw=remainderf(k.yaw+rate_*DT,6.2831853f); }
+    else {
+        // the computer's riders: a wish for an angle across the road; most of a bend they follow by themselves
+        float up=fabsf(in.steer)>fabsf(k.steer)&&in.steer*k.steer>=0?3.4f:7.5f; k.steer+=std::clamp(in.steer*hold-k.steer,-up*DT,up*DT);
+        float cv=T.val(T.curv,q.s+v*.10f), follow=cv*v*cosf(e)/std::max(.3f,1-cv*q.d), eMax=lerpf(.44f,.16f,sstep(8,60,v)), turn; bool road=a<H+2.5f&&fabsf(e)<1.1f;
+        turn=road?follow*.70f+2.5f*(k.steer*eMax-e):k.steer*std::min(1.5f,11/std::max(v,1.f)); turn+=sinf(t*9.5f+i)*k.wob*.16f;
+        float most=B.lean*std::min(1.f,v/8)*(1-.35f*k.off), want=std::clamp(atanf(turn*v/G),-most,most)+sinf(t*13+i*2)*k.wob*.13f*std::min(1.f,v/12); k.lean=mix(k.lean,want,ease(lerpf(8,5,sstep(10,60,v))));
+        float slow_=std::max(0.f,1-v/8)*(v>.4f), rate=G*tanf(k.lean)/std::max(v,5.f)*(1-slow_)+std::clamp(turn,-1.4f,1.4f)*slow_; k.yaw=remainderf(k.yaw+rate*DT,6.2831853f); }
+    float2 rt=simd_make_float2(T.t[q.i].y,-T.t[q.i].x); k.x+=sinf(k.yaw)*k.speed*DT+rt.x*k.shove*DT; k.z+=cosf(k.yaw)*k.speed*DT+rt.y*k.shove*DT; k.lat=sinf(e)*k.speed+k.shove;
+    k.pitch=mix(k.pitch,-(k.throttle*std::min(1.f,18/std::max(av,9.f))*.055f-k.brake*std::min(1.f,av/10)*.055f),ease(7)); k.shake=mix(k.shake,k.off*std::min(1.f,av/20)+.5f*std::min(1.f,k.wob),ease(9));
+    // the crash barrier is solid: brushing it costs speed, hitting it squarely throws the rider off
     auto n=T.project(k.x,k.z,q.i); float bar=T.bar()-.40f; int side=n.d>0; if(fabsf(n.d)>bar&&fabsf(n.d)<bar+2&&(T.rail[n.i]>>side&1)){
-        float sg=side?1:-1, push=fabsf(n.d)-bar, in_=std::max(0.f,sg*sinf(e))*v; float2 rt=simd_make_float2(T.t[n.i].y,-T.t[n.i].x); k.x-=rt.x*sg*push; k.z-=rt.y*sg*push; n.d=sg*bar;
-        if(sg*e>0) k.yaw=th-e*.15f; k.speed*=1-std::min(.4f,in_*.022f); k.speed=std::max(0.f,k.speed-3.5f*DT); k.steer*=.6f; if(in_>1.2f) events.push_back({HIT_RAIL,i,std::min(1.f,in_/14)}); }
-    // progress round the lap
-    float step=n.s-k.s; if(step<-T.len/2) step+=T.len; if(step>T.len/2) step-=T.len; k.prog+=step; k.s=n.s; k.d=n.d; k.hint=n.i; 
-    if(!k.done){ if(k.sect<2&&k.prog>=(k.lap+(k.sect+1)/3.f)*T.len){ k.sect++; events.push_back({SPLIT,i,clock-k.lapT0}); }
-        if(k.prog>=(k.lap+1)*T.len){ float at=clock-(k.prog-(k.lap+1)*T.len)/std::max(1.f,k.speed); k.last=at-k.lapT0; k.best=k.best>0?std::min(k.best,k.last):k.last; k.lapT0=at; k.lap++; k.sect=0; events.push_back({LAP,i,k.last}); if(laps>0&&k.lap>=laps){ k.done=at; events.push_back({FINISH,i,at}); } } }
+        float sg=side?1:-1, push=fabsf(n.d)-bar, in_=std::max(0.f,sg*k.lat); rt=simd_make_float2(T.t[n.i].y,-T.t[n.i].x); k.x-=rt.x*sg*push; k.z-=rt.y*sg*push; n.d=sg*bar;
+        if(in_>(in.manual?12.5f:9.5f)&&k.safe<=0&&!k.done){ k.d=n.d; k.hint=n.i; count(i,n.s); events.push_back({HIT_RAIL,i,1}); fall(i,-1,v3(-rt.x*sg*in_*1.25f,2.2f,-rt.y*sg*in_*1.25f)-v3(sinf(k.yaw),0,cosf(k.yaw))*(in_*.5f),.62f,.72f); return; }
+        if(sg*e>0) k.yaw=th-e*.15f; k.shove=std::min(k.shove*sg,0.f)*sg-sg*std::min(1.6f,in_*.22f); k.speed*=1-std::min(.5f,in_*.045f); if(k.speed>0) k.speed=std::max(0.f,k.speed-(k.speed>9?9.f:3.f)*DT); if(!in.manual) k.steer*=.6f; else if(k.steer*sg>0) k.lean*=.90f; k.wob=std::min(1.f,k.wob+in_*.045f); if(in_>1.2f) events.push_back({HIT_RAIL,i,std::min(1.f,in_/9)}); }
+    k.d=n.d; k.hint=n.i; count(i,n.s);
     // wheels on the ground
     float sx=sinf(k.yaw)*.73f, sz=cosf(k.yaw)*.73f, hf=T.ground(k.x+sx,k.z+sz,T.project(k.x+sx,k.z+sz,n.i)), hr=T.ground(k.x-sx,k.z-sz,T.project(k.x-sx,k.z-sz,n.i)), g=(hf+hr)/2;
-    k.grade=mix(k.grade,atan2f(hf-hr,1.46f),ease(14)); k.vy+=((g-k.y)*900-k.vy*46)*DT; k.y+=k.vy*DT; if(k.y<g-.06f){ k.y=g-.06f; k.vy=std::max(k.vy,0.f); } if(k.y>g+1.5f) k.y=g+1.5f;
+    // the tyres stand on the road exactly; only where it falls away faster than gravity pulls does the bike leave it
+    float slope=(hf-hr)/1.46f, climb=k.speed*slope; k.grade=mix(k.grade,atanf(slope),ease(k.air?3:26)); k.vy-=2.0f*G*DT; k.y+=k.vy*DT; if(k.y<=g+.012f){ float down=climb-k.vy; if(k.air&&down>2.2f){ events.push_back({LAND,i,std::min(1.f,down/8)}); k.wob=std::min(1.f,k.wob+down*.04f); } k.y=g; k.vy=climb; k.air=0; } else if(k.y>g+.10f) k.air=1;
     k.wheel=fmodf(k.wheel+k.speed*DT/.31f,6.2831853f);
+    // blows
+    if(k.act){ k.actT+=DT; if(k.actT>(k.act==2?.62f:k.weapon?.62f:.50f)){ k.act=0; k.cool=.16f; } } else if(in.hit||in.kick) strike(i,in.kick?2:1);
     // lost in a field, facing the wrong way, or in the sea: put the bike back on the road
-    bool lost=(fabsf(n.d)>H+2.5f&&k.speed<9)||fabsf(e)>1.9f; k.stuck=lost?k.stuck+DT:0; if(k.stuck>1.8f||fabsf(n.d)>55||k.y<.4f||in.reset){ place(k,k.s,std::clamp(k.d,-2.f,2.f),12); events.push_back({RESET,i,1}); }
+    if(!in.manual){ bool lost=(fabsf(n.d)>H+2.5f&&k.speed<9)||fabsf(e)>1.9f; k.stuck=lost?k.stuck+DT:0; } if((!in.manual&&k.stuck>1.8f)||fabsf(n.d)>58||k.y<.4f||in.reset){ place(k,k.s,std::clamp(k.d,-2.f,2.f),in.manual?0:12); events.push_back({RESET,i,1}); }
+}
+
+// ================================================================ fists, feet, and things picked up on the way
+static float reachOf(const Body&k,int kind){ return kind==2?2.05f:k.weapon==CHAIN?2.35f:k.weapon?2.05f:1.65f; }
+bool Race::strike(int i,int kind){
+    Body&k=b[i]; if(k.state!=RIDING||k.act||k.cool>0||clock<0) return false; int best=-1; float bd=9; for(int j=0;j<int(b.size());j++) if(j!=i&&b[j].state==RIDING){ float g=gap(b[j].s,k.s), d=fabsf(b[j].d-k.d); if(fabsf(g)<2.6f&&d<2.9f&&d+fabsf(g)*.3f<bd){ bd=d+fabsf(g)*.3f; best=j; } }
+    if(best>=0){ float dd=b[best].d-k.d; k.side=dd>=0?1:-1; if(kind==1&&!k.weapon&&fabsf(dd)>1.5f) kind=2; } else if(fabsf(k.steer)>.2f) k.side=k.steer>0?1:-1;      // too far for a fist: use the boot
+    k.act=kind; k.actT=0; events.push_back({SWING,i,float(kind==2?0:k.weapon)}); return true;
+}
+void Race::fights(){
+    const int n=int(b.size()); for(int i=0;i<n;i++){ Body&k=b[i]; if(k.state!=RIDING||!k.act) continue; float at=k.act==2?.21f:k.weapon?.24f:.17f; if(k.actT<at||k.actT-DT>=at) continue;
+        int j=-1; float bd=9; for(int q=0;q<n;q++) if(q!=i&&b[q].state==RIDING&&b[q].safe<=0){ float g=gap(b[q].s,k.s), dd=(b[q].d-k.d)*k.side; if(dd<.15f||dd>reachOf(k,k.act)||fabsf(g)>1.7f) continue; float c=dd+fabsf(g); if(c<bd){ bd=c; j=q; } } if(j<0) continue;
+        Body&o=b[j]; const int w=k.act==2?FIST:k.weapon; float hurt=k.act==2?.13f:w==BAT?.36f:w==CHAIN?.30f:w==BATON?.27f:.19f, push=k.act==2?4.6f:w?2.6f:1.9f; if(i&&j==0) hurt*=.72f; else if(i) hurt*=.62f;      // a little mercy for the player; the others are tough among themselves
+        if(k.act==1&&!k.weapon&&o.weapon&&o.weapon!=BATON&&(o.act||rnd()<.45f)){ k.weapon=o.weapon; o.weapon=FIST; events.push_back({GRAB,i,float(k.weapon),j}); }
+        o.hp-=hurt; o.shove+=k.side*push; o.wob=std::min(1.7f,o.wob+(k.act==2?.55f:w?.70f:.42f)); o.sore=.45f; o.speed*=.975f; events.push_back({BLOW,j,k.act==2?.6f:w?1.f:.45f,i}); mind[j].grudge=i; mind[j].mood=std::max(mind[j].mood,3.f); mind[j].rest=std::min(mind[j].rest,.7f);
+        if(o.hp<=0||o.wob>=1.65f){ const Track&T=*trk; float2 rt=simd_make_float2(T.t[o.hint].y,-T.t[o.hint].x)*float(k.side); k.kos++; fall(j,i,v3(rt.x*2.6f,1.6f,rt.y*2.6f)); } }
+}
+// handlebars and elbows: nobody rides through anybody
+void Race::contact(){
+    const Track&T=*trk; const int n=int(b.size()); for(int i=0;i<n;i++)for(int j=i+1;j<n;j++){ Body&p=b[i],&q=b[j]; if(p.state==AWAY||q.state==AWAY) continue; float g=gap(q.s,p.s); if(fabsf(g)>2.2f) continue; float dd=q.d-p.d;
+        if(p.state==RIDING&&q.state==RIDING){ if(fabsf(dd)>=.78f) continue; float sg=dd>=0?1:-1;
+            if(fabsf(g)>1.3f&&fabsf(dd)<.45f){ Body&back=g>0?p:q,&front=g>0?q:p; float c=back.speed-front.speed; if(c<=0) continue; if(c>15&&back.safe<=0&&front.safe<=0){ fall(g>0?i:j,-1,v3(0,3,0),.5f,.85f); continue; } back.speed-=c*.75f; front.speed+=c*.12f; back.wob=std::min(1.f,back.wob+c*.03f); front.wob=std::min(1.f,front.wob+c*.03f); if(c>2) events.push_back({BUMP,g>0?i:j,std::min(1.f,c/10)}); }
+            else if(fabsf(g)<=1.75f){ float m=(.78f-fabsf(dd))/2, rel=(p.lat-q.lat)*sg; sideways(T,p,-sg*m); sideways(T,q,sg*m); if(rel>.4f){ p.shove-=sg*rel*.55f; q.shove+=sg*rel*.55f; p.wob=std::min(1.f,p.wob+rel*.03f); q.wob=std::min(1.f,q.wob+rel*.03f); events.push_back({BUMP,i,std::min(1.f,rel/6)}); } } continue; }
+        // a bike lying on the road
+        for(int s=0;s<2;s++){ Body&r=s?q:p,&o=s?p:q; int ri=s?j:i; if(r.state!=RIDING||o.state==RIDING||r.safe>0||fabsf(g)>1.2f||fabsf(dd)>.72f||r.speed<6) continue; float c=r.speed; r.safe=.8f; events.push_back({BUMP,ri,1}); if(c>24&&rnd()<.6f) fall(ri,-1,v3(0,2.6f,0)); else { r.speed*=.72f; r.wob=std::min(1.2f,r.wob+.7f); r.vy+=1.6f; } } }
 }
 void Race::step(const Input&p){
-    float was=clock; t+=DT; clock+=DT; for(int k=1;k<=3;k++) if(was<-k&&clock>=-k) events.push_back({COUNT,-1,float(k)}); if(was<0&&clock>=0){ clock=0; events.push_back({GO,-1,1}); }
-    for(size_t i=0;i<b.size();i++) move(int(i),i||b[i].done?autopilot(int(i),99,b[i].done?24:99):p); rank(); }
-void Race::rank(){ const int n=int(b.size()); for(int i=0;i<n;i++){ int pl=1; for(int j=0;j<n;j++) if(j!=i){ const Body&x=b[j],&y=b[i]; bool ahead=x.done&&y.done?x.done<y.done:x.done?true:y.done?false:x.prog>y.prog||(x.prog==y.prog&&j<i); pl+=ahead; } b[i].place=pl; } }
-Input Race::autopilot(int i,float lane,float vmax) const {
+    float was=clock; t+=DT; clock+=DT; tick++; for(int k=1;k<=3;k++) if(was<-k&&clock>=-k) events.push_back({COUNT,-1,float(k)}); if(was<0&&clock>=0){ clock=0; events.push_back({GO,-1,1}); }
+    traffic(); const int cop=COP(); for(int i=0;i<int(b.size());i++){ Body&k=b[i]; if(k.state==AWAY) continue; if(k.state!=RIDING){ tumble(i); continue; } move(i,i==0&&!k.done&&!busted?p:i==0?autopilot(0,99,busted?0:24):k.done?autopilot(i,99,24):rival(i)); }
+    if(clock>0){ contact(); fights(); } if(int(b.size())>cop) police(); rank(); }
+void Race::rank(){ const int n=std::min(int(b.size()),COP()); for(int i=0;i<n;i++){ int pl=1; for(int j=0;j<n;j++) if(j!=i){ const Body&x=b[j],&y=b[i]; bool ahead=x.done&&y.done?x.done<y.done:x.done?true:y.done?false:x.prog>y.prog||(x.prog==y.prog&&j<i); pl+=ahead; } b[i].place=pl; } }
+Input Race::autopilot(int i,float lane,float cap,float keen) const {
     const Body&k=b[i]; const Track&T=*trk; float v=std::max(k.speed,5.f), look=6+v*.42f, tgt=lane>50?T.val(T.line,k.s+look):lane, eMax=lerpf(.44f,.16f,sstep(8,60,v));
-    float cv=T.val(T.curv,k.s+v*.10f), want=atanf((tgt-k.d)/look)+cv*v*.20f/2.5f; Input in; in.steer=std::clamp(want/eMax,-1.f,1.f);
-    float lim=std::min(vmax,T.val(T.vmax,k.s+v*.06f)*.97f); in.throttle=k.speed<lim?1:.15f; in.brake=std::clamp((k.speed-lim-.6f)*.35f,0.f,1.f); if(in.brake>.05f) in.throttle=0; return in;
+    float cv=T.val(T.curv,k.s+v*.10f), want=atanf((tgt-k.d)/look)+cv*v*.30f/2.5f; Input in; in.steer=std::clamp(want/eMax,-1.f,1.f);
+    float lim=std::min(cap,T.val(T.vmax,k.s+v*.06f)*keen); in.throttle=k.speed<lim?1:.15f; in.brake=std::clamp((k.speed-lim-.6f)*.35f,0.f,1.f); if(in.brake>.05f) in.throttle=0; return in;
 }

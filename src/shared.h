@@ -56,7 +56,7 @@ struct Frame {
 };
 struct Light { float4 posR; float4 col; float4 dir; };         // position + reach, colour, direction + cosine of the cone (-1 = all round)
 struct Obj { float4x4 model, prev; float4 tint, tint2; int32_t tex, kind, skinned, pad; };
-struct Sprite { float4 pos; float4 col; float4 misc; };         // position + size, colour + opacity, turn, kind (0 smoke, 1 glow, 2 spark), stretch, seed
+struct Sprite { float4 pos; float4 col; float4 misc; };         // position + size, colour + opacity, turn, kind (0 smoke, 1 glow, 2 spark, 3 dark patch on the ground: colour = the ground's normal), stretch, seed
 struct UIV { float2 pos, uv; float4 col; float4 box; float4 kind; };   // box = half size, radius, softness; kind.x = 0 shape, 1 letters, 2 picture
 struct Inst { float4 posScale; float4 rot; };                 // yaw in rot.x, tilt in y,z, random in w
 struct ImpInfo { float halfW, y0, height; int32_t layer; float4 tint; };                 // a plant's size, its first picture, its colour

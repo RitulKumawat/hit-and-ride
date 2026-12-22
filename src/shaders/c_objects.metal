@@ -46,7 +46,7 @@ static void worn(float3 w,float3 n0,float metal,thread float3&c,thread float3&N,
 fragment GB mesh_fs(VO v [[stage_in]], bool front [[front_facing]], constant Frame&f [[buffer(0)]], constant Obj&ob [[buffer(1)]], texture2d<float> B [[texture(0)]], texture2d<float> Nt [[texture(1)]], texture2d<float> M [[texture(2)]]) {
     float3 V=normalize(f.eye.xyz-v.w), N=normalize(v.n); if(dot(N,V)<-.15f) N=-N; float3 c=v.col.rgb; float metal=v.mr.x, rough=v.mr.y, coat=v.mr.z, ao=1, trans=0, type=0, lb=f.roadc.w;
     if(ob.tex&1){ float4 s=B.sample(smpR,v.uv,bias(ob.kind==2?lb-.7f:lb)); if(ob.kind==2){ trans=.6f; } if(LEAFY&&s.a<(ob.kind==2?.35f:.5f)) discard_fragment(); c*=s.rgb; }
-    if(ob.tex&4){ float3 m=M.sample(smpR,v.uv,bias(lb)).rgb; ao=ob.kind==3?1:m.r; rough=m.g; metal=m.b; }
+    if(ob.tex&4){ float3 m=M.sample(smpR,v.uv,bias(lb)).rgb; ao=ob.kind==3||(ob.tex&8)?1:m.r; rough=m.g; metal=m.b; }
     if(ob.tex&2) N=tipped(N,v.w,v.uv,Nt.sample(smpR,v.uv,bias(lb)).rgb*2-1);
     if(ob.kind==1) leathers(v.b,ob,c,N,rough,coat);
     if(ob.kind==6&&v.mr.w<.5f) worn(v.w,normalize(v.n),metal,c,N,rough);
@@ -61,10 +61,12 @@ fragment GB mesh_fs(VO v [[stage_in]], bool front [[front_facing]], constant Fra
 struct SO { float4 pos [[position]]; float2 q; float4 col; float4 misc; float depth; };
 vertex SO sprite_vs(uint id [[vertex_id]], uint in [[instance_id]], constant Frame&f [[buffer(0)]], const device Sprite*S [[buffer(1)]]) {
     Sprite s=S[in]; float2 q=float2((0x32>>id)&1,(0x2C>>id)&1)*2-1; float3 c=s.pos.xyz; float cs=cos(s.misc.x),sn=sin(s.misc.x); float2 r=float2(q.x*cs-q.y*sn,q.x*sn+q.y*cs)*s.pos.w*float2(1,1); if(s.misc.y>1.5f){ r=float2(q.x*s.misc.z,q.y); r=float2(r.x*cs-r.y*sn,r.x*sn+r.y*cs)*s.pos.w; }
-    float3 w=c+f.right.xyz*r.x+f.up.xyz*r.y; return {f.viewProj*float4(w,1),q,s.col,s.misc,dot(w-f.eye.xyz,f.fwd.xyz)};
+    float3 w=c+f.right.xyz*r.x+f.up.xyz*r.y; if(s.misc.y>2.5f){ float3 N=s.col.xyz, d=float3(sn,0,cs), T=normalize(d-N*dot(d,N)); w=c+(T*q.y*s.misc.z+cross(N,T)*q.x)*s.pos.w+N*.008f; }          // kind 3 lies flat on the road
+    return {f.viewProj*float4(w,1),q,s.col,s.misc,dot(w-f.eye.xyz,f.fwd.xyz)};
 }
 fragment float4 sprite_fs(SO v [[stage_in]], constant Frame&f [[buffer(0)]], depth2d<float> Z [[texture(0)]], texture2d<float> Nz [[texture(1)]]) {
     float r=length(v.q); if(r>1) discard_fragment(); float zz=Z.read(uint2(v.pos.xy)), dz=.1f/max(zz,1e-6f)-v.depth;
+    if(v.misc.y>2.5f){ float k=1-r*r; return float4(0,0,0,k*sqrt(k)*v.col.a*smoothstep(-.050f,-.012f,dz)*smoothstep(.30f,.10f,dz)); }          // where a tyre presses on the road hardly any light gets in
     if(v.misc.y>.5f){ float g=v.misc.y>1.5f?smoothstep(1.f,.0f,r):pow(1-r,2.6f); return float4(v.col.rgb*g*v.col.a*(v.misc.y>1.5f?step(0.f,dz):smoothstep(-.8f,.2f,dz)),0); }
     float n=Nz.sample(smpR,v.q*.21f+v.misc.w).r*.62f+Nz.sample(smpR,v.q*.55f+v.misc.w*1.7f).g*.38f, a=smoothstep(1.f,.25f,r+(n-.5f)*1.15f)*v.col.a*saturate(dz/.7f); return float4(v.col.rgb*(.72f+.56f*n)*a,a);
 }

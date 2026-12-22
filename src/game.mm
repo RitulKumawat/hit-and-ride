@@ -30,7 +30,7 @@ void Game::update(float dt,const Keys&k){
     if(page==RIDE&&!busy&&hit(K_ESC)){ page=PAUSED; item=0; return; }
     if(page==PAUSED) return;
     // the race itself always moves in steps of 1/120 s, however fast the pictures come
-    auto dn=[&](int a,int b){ return k.down.count(a)||k.down.count(b)?1.f:0.f; }; Input in; in.throttle=dn(K_UP,13); in.brake=dn(K_DOWN,1); in.steer=dn(K_RIGHT,2)-dn(K_LEFT,0); if(page==RIDE&&!busy){ if(hit(K_R)) in.reset=true; if(hit(K_C)){ cam=(cam+1)%4; rig.fresh=true; cut=true; } }
+    auto dn=[&](int a,int b){ return k.down.count(a)||k.down.count(b)?1.f:0.f; }; Input in; in.manual=true; in.throttle=dn(K_UP,13); in.brake=dn(K_DOWN,1); in.steer=dn(K_RIGHT,2)-dn(K_LEFT,0); if(page==RIDE&&!busy){ if(hit(K_R)) in.reset=true; if(hit(K_C)){ cam=(cam+1)%4; rig.fresh=true; cut=true; } }
     race.events.clear(); told=0; acc=std::min(acc+dt,.1f); while(acc>=DT*.999f){ race.step(page==HOME||demo?race.autopilot(0,99,99):in); in.reset=false; acc-=DT; if(++steps%2==0&&page==RIDE&&onStep){ int n=int(race.events.size()); onStep(race.events.data()+told,n-told); told=n; } } for(auto&e:race.events) if(e.kind==HIT_RAIL) sound.play(Sound::HIT,e.power*(e.rider?.5f:1)); for(auto&e:race.events){ if(e.kind==RESET&&e.rider==0){ cut=true; rig.fresh=true; } if(page==RIDE) happened(e); }
     if(page==HOME){ static const int plan[6]={DRONE,ROADSIDE,LOW,DRONE,ROADSIDE,CHASE}; int s=int(pageT/7.5f); if(s!=lastShot){ lastShot=s; cam=plan[s%6]; rig.fresh=true; cut=true; } }
     // the grid: a look at the bikes from the front and the side, then the usual place behind the rider
@@ -92,8 +92,8 @@ void Game::drawHud(UI&u){
     // three, two, one
     if(race.clock<0&&race.clock>-3){ int c=int(-race.clock)+1; float f=-race.clock-int(-race.clock), z=1+.5f*powf(f,6), a=smooth01(f*5); std::string s=std::to_string(c); u.text(s,u.W/2+6,u.H*.46f+8,300*z,rgb(0,.35f*a),BLACK_I,1); u.text(s,u.W/2,u.H*.46f,300*z,c==1?O(a):W(a),BLACK_I,1); } else if(race.clock>=0&&race.clock<1.1f){ float a=1-smooth01((race.clock-.5f)/.6f), z=1+race.clock*.22f; u.text("GO",u.W/2+6,u.H*.46f+8,330*z,rgb(0,.3f*a),BLACK_I,1); u.text("GO",u.W/2,u.H*.46f,330*z,O(a),BLACK_I,1); }
     if(page==RIDE&&race.clock<5) drawSong(u,u.W/2,u.H-56,smooth01(5-race.clock));
-    const Body&b=race.b[0]; char s[32]; u.fade(u.W-620,u.H-330,620,330,K(0),K(.34f)); snprintf(s,sizeof s,"%.0f",b.speed*3.6f); float x=u.W-76,y=u.H-82; u.text(s,x+3,y+4,158,rgb(0,.4f),BLACK_I,2); u.text(s,x,y,158,W(),BLACK_I,2,-2); u.text("KM/H",x-2,y+36,30,W(.75f),BOLD_I,2,2);
-    float bw=340, x0=x-bw, yy=y-158; for(int i=0;i<24;i++){ bool on=i/24.f<b.rpm, red=i>20; u.box(x0+i*bw/24,yy,bw/24-4,20,on?(red?rgb(0xFF2A1A):O()):W(.20f),2,0,0,-.35f); } snprintf(s,sizeof s,"%d",b.gear); u.text(s,x0-24,yy+27,70,W(),BLACK_I,2); }
+    const Body&b=race.b[0]; char s[32]; u.fade(u.W-620,u.H-330,620,330,K(0),K(.34f)); snprintf(s,sizeof s,"%.0f",fabsf(b.speed)*3.6f); float x=u.W-76,y=u.H-82; u.text(s,x+3,y+4,158,rgb(0,.4f),BLACK_I,2); u.text(s,x,y,158,W(),BLACK_I,2,-2); u.text("KM/H",x-2,y+36,30,W(.75f),BOLD_I,2,2);
+    float bw=340, x0=x-bw, yy=y-158; for(int i=0;i<24;i++){ bool on=i/24.f<b.rpm, red=i>20; u.box(x0+i*bw/24,yy,bw/24-4,20,on?(red?rgb(0xFF2A1A):O()):W(.20f),2,0,0,-.35f); } snprintf(s,sizeof s,"%d",b.gear); if(b.speed<-.05f) snprintf(s,sizeof s,"R"); u.text(s,x0-24,yy+27,70,W(),BLACK_I,2); }
 void Game::drawPause(UI&u){
     u.fade(0,0,u.W,u.H,K(.55f),K(.55f)); float x=u.W/2-250,y=360; title(u,x,y-60,96); const char*n[3]={"BACK TO THE RACE","START AGAIN","HOME"}; for(int i=0;i<3;i++){ float yy=y+i*92; if(over(x,yy,500,76)) item=i; bool on=i==item; u.box(x,yy,500,76,on?O():W(.10f),6,0,0,-.12f); u.text(n[i],x+34,yy+52,42,on?W():W(.85f),BOLD_I); } }
 void Game::drawWipe(UI&u){ if(wipe<0) return; float w=u.W*1.5f, e=smooth01(wipe)*2-1; for(int i=0;i<2;i++){ float x=(e*1.25f+(i?-.0f:(wipe<.5f?.10f:-.10f)))*(u.W*1.15f)-w/2+u.W/2; u.box(x,-20,w,u.H+40,i?K():O(),0,0,0,-.28f); } }
