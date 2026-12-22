@@ -8,10 +8,11 @@ struct TrackDef {
     std::string id, name, place, line;      // line = one sentence for the menu
     int biome, laps, seed; float half;      // half = half the width of the tarmac, metres
     std::string sky; float sunAz, minEl;    // where the sun sits in our world (radians), and the lowest it may be (degrees)
-    float3 sun; float exposure, haze, wet, night;
+    float3 sun; float exposure, haze, wet, night; float4 grade; float mist, fill, skyCol, fillCol;        // grade = tint of the sky around the sun, brightness of the sky
     std::string ground[4];                  // texture sets: road, soft ground, bare ground, rock
 };
 const std::vector<TrackDef>& trackList();
+struct TrackShape { std::vector<float2> p; float km=0; int corners=0; }; const TrackShape& shapeOf(int i);      // just the outline, for menus
 struct Track {
     static constexpr int M=4096; static constexpr float CELL=2, SIZE=M*CELL, ORG=-SIZE/2;   // the map: 8.2 km across, a height every 2 m
     TrackDef def; int n=0; float ds=1, len=0;
@@ -21,6 +22,7 @@ struct Track {
     std::vector<uint8_t> rail;              // bit 0 = barrier on the left, bit 1 = on the right
     std::vector<float> h, dist, soil;       // landscape height; signed distance to the road (right is +); soil dropped (+) or washed off (-) by the rain
     void build(const TrackDef&d,const std::string&cache,std::function<void(float,const char*)> progress);
+    void outline(const TrackDef&d){ def=d; centreline(route()); }
     struct Proj { int i; float s, d; };
     Proj project(float x,float z,int hint) const;        // hint < 0 searches the whole lap
     float map(float x,float z) const;                    // landscape only

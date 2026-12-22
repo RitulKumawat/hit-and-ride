@@ -14,7 +14,7 @@ Model loadModel(const std::string&path){
     for(size_t i=0;i<d->images_count;i++){ auto&im=d->images[i]; m.imgFile.push_back(im.uri?dir+im.uri:""); std::vector<uint8_t> b; if(im.buffer_view){ auto p=cgltf_buffer_view_data(im.buffer_view); b.assign(p,p+im.buffer_view->size); } m.imgData.push_back(b); }
     auto img=[&](cgltf_texture_view&t){ return t.texture&&t.texture->image?int(t.texture->image-d->images):-1; };
     for(size_t ni=0;ni<d->nodes_count;ni++){ auto&n=d->nodes[ni]; if(!n.mesh) continue; float w[16]; cgltf_node_transform_world(&n,w); bool sk=n.skin!=nullptr;
-        for(size_t pi=0;pi<n.mesh->primitives_count;pi++){ auto&p=n.mesh->primitives[pi]; Part part; part.node=n.mesh->name?n.mesh->name:""; auto mt=p.material; 
+        for(size_t pi=0;pi<n.mesh->primitives_count;pi++){ auto&p=n.mesh->primitives[pi]; Part part; part.node=std::string(n.mesh->name?n.mesh->name:"")+"|"+(n.name?n.name:""); auto mt=p.material; 
             float base[4]={1,1,1,1}, met=0, rough=.6f; 
             if(mt){ part.mat=mt->name?mt->name:""; auto&r=mt->pbr_metallic_roughness; memcpy(base,r.base_color_factor,16); met=r.metallic_factor; rough=r.roughness_factor; part.base=img(r.base_color_texture); part.arm=img(r.metallic_roughness_texture); part.nor=img(mt->normal_texture); part.alpha=mt->alpha_mode!=cgltf_alpha_mode_opaque; }
             const cgltf_accessor*P=0,*N=0,*T=0,*J=0,*W=0; for(size_t a=0;a<p.attributes_count;a++){ auto&at=p.attributes[a]; if(at.type==cgltf_attribute_type_position)P=at.data; if(at.type==cgltf_attribute_type_normal)N=at.data; if(at.type==cgltf_attribute_type_texcoord&&at.index==0)T=at.data; if(at.type==cgltf_attribute_type_joints&&at.index==0)J=at.data; if(at.type==cgltf_attribute_type_weights&&at.index==0)W=at.data; }
@@ -44,9 +44,22 @@ Geo decimate(const Geo&g,float cell){ std::unordered_map<uint64_t,uint32_t> m; G
     for(size_t i=0;i<g.i.size();i+=3){ uint32_t a=r[g.i[i]],b=r[g.i[i+1]],c=r[g.i[i+2]]; if(a!=b&&b!=c&&a!=c){ o.i.push_back(a);o.i.push_back(b);o.i.push_back(c);} } return o; }
 
 // A leafy thing is many small separate pieces. Keep some of them and make those bigger, so the bush stays as full.
-Geo prune(const Geo&g,float keep){
+Geo prune(const Geo&g,float keep,float most,float big){
     size_t n=g.v.size(); std::vector<uint32_t> p(n); for(size_t i=0;i<n;i++) p[i]=uint32_t(i); auto f=[&](uint32_t x){ while(p[x]!=x) x=p[x]=p[p[x]]; return x; };
     { std::unordered_map<uint64_t,uint32_t> at; for(size_t i=0;i<n;i++){ auto&v=g.v[i].p; auto k=[](float x){ return uint64_t(int64_t(roundf(x*20000))&0x1fffff); }; uint64_t key=k(v.x)|k(v.y)<<21|k(v.z)<<42; auto it=at.find(key); if(it==at.end()) at[key]=uint32_t(i); else p[f(uint32_t(i))]=f(it->second); } }
     for(size_t i=0;i<g.i.size();i+=3){ p[f(g.i[i+1])]=f(g.i[i]); p[f(g.i[i+2])]=f(g.i[i]); }
-    std::vector<float3> c(n,v3(0,0,0)); std::vector<int> m(n,0); for(size_t i=0;i<n;i++){ uint32_t r=f(uint32_t(i)); c[r]+=v3(g.v[i].p.x,g.v[i].p.y,g.v[i].p.z); m[r]++; }
-    Geo o; float s=std::min(2.6f,powf(keep,-.42f)); std::vector<int> to(n,-1); for(size_t i=0;i<g.i.size();i+=3){ uint32_t r=f(g.i[i]); if(h01(int(r),17)>keep) continue; for(int k=0;k<3;k++){ uint32_t a=g.i[i+k]; if(to[a]<0){ to[a]=int(o.v.size()); Vtx v=g.v[a]; float3 q=c[r]/float(m[r]), x=q+(v3(v.p.x,v.p.y,v.p.z)-q)*s; v.p={x.x,x.y,x.z}; o.v.push_back(v); } o.i.push_back(to[a]); } } return o; }
+    std::vector<float3> c(n,v3(0,0,0)); std::vector<int> m(n,0); std::vector<float> size(n,0); for(size_t i=0;i<n;i++){ uint32_t r=f(uint32_t(i)); c[r]+=v3(g.v[i].p.x,g.v[i].p.y,g.v[i].p.z); m[r]++; } for(size_t i=0;i<n;i++){ uint32_t r=f(uint32_t(i)); size[r]=std::max(size[r],length(v3(g.v[i].p.x,g.v[i].p.y,g.v[i].p.z)-c[r]/float(m[r]))); }
+    Geo o; float s=std::min(most,powf(keep,-.46f)); std::vector<int> to(n,-1); for(size_t i=0;i<g.i.size();i+=3){ uint32_t r=f(g.i[i]); if(h01(int(r),17)>keep) continue; for(int k=0;k<3;k++){ uint32_t a=g.i[i+k]; if(to[a]<0){ to[a]=int(o.v.size()); Vtx v=g.v[a]; float3 q=c[r]/float(m[r]), x=q+(v3(v.p.x,v.p.y,v.p.z)-q)*std::clamp(big/std::max(size[r],1e-4f),1.f,s); v.p={x.x,x.y,x.z}; o.v.push_back(v); } o.i.push_back(to[a]); } } return o; }
+
+bool readGeo(const std::string&file,Geo&g){ FILE*f=fopen(file.c_str(),"rb"); if(!f) return false; uint32_t n[3]={}; bool ok=fread(n,4,3,f)==3&&n[0]==sizeof(Vtx); if(ok){ g.v.resize(n[1]); g.i.resize(n[2]); ok=fread(g.v.data(),sizeof(Vtx),n[1],f)==n[1]&&fread(g.i.data(),4,n[2],f)==n[2]; } fclose(f); return ok; }
+void writeGeo(const std::string&file,const Geo&g){ FILE*f=fopen((file+".part").c_str(),"wb"); if(!f) return; uint32_t n[3]={uint32_t(sizeof(Vtx)),uint32_t(g.v.size()),uint32_t(g.i.size())}; fwrite(n,4,3,f); fwrite(g.v.data(),sizeof(Vtx),n[1],f); fwrite(g.i.data(),4,n[2],f); fclose(f); rename((file+".part").c_str(),file.c_str()); }
+
+// Conifer needles: every small piece becomes one flat strip of two triangles. The few big pieces (stems) are thinned out normally.
+Geo needles(const Geo&g,float keep,float grow){
+    size_t n=g.v.size(); std::vector<uint32_t> p(n); for(size_t i=0;i<n;i++) p[i]=uint32_t(i); auto f=[&](uint32_t x){ while(p[x]!=x) x=p[x]=p[p[x]]; return x; }; for(size_t i=0;i<g.i.size();i+=3){ p[f(g.i[i+1])]=f(g.i[i]); p[f(g.i[i+2])]=f(g.i[i]); }
+    std::vector<uint32_t> first(n,~0u),next(n,~0u); std::vector<int> cnt(n,0); for(size_t i=n;i-->0;){ uint32_t r=f(uint32_t(i)); next[i]=first[r]; first[r]=uint32_t(i); cnt[r]++; }
+    Geo o; auto P=[&](uint32_t i){ return v3(g.v[i].p.x,g.v[i].p.y,g.v[i].p.z); };
+    for(size_t r=0;r<n;r++) if(cnt[r]>=4&&h01(int(r),29)<keep){ float3 c=v3(0,0,0); for(uint32_t i=first[r];i!=~0u;i=next[i]) c+=P(i); c/=float(cnt[r]); if(cnt[r]>24) continue; uint32_t far=first[r]; for(uint32_t i=first[r];i!=~0u;i=next[i]) if(length(P(i)-c)>length(P(far)-c)) far=i; float3 ax=normalize(P(far)-c); uint32_t a=far,b=far,d=far,e=far; float ma=-1e9,mb=-1e9,md=1e9,me=1e9;
+        for(uint32_t i=first[r];i!=~0u;i=next[i]){ float t=dot(P(i)-c,ax); if(t>ma){ mb=ma; b=a; ma=t; a=i; } else if(t>mb){ mb=t; b=i; } if(t<md){ me=md; e=d; md=t; d=i; } else if(t<me){ me=t; e=i; } }
+        float3 root=(P(d)+P(e))/2; uint32_t q=uint32_t(o.v.size()); if(dot(P(a)-P(b),P(d)-P(e))<0) std::swap(d,e); for(uint32_t i:{a,b,d,e}){ Vtx v=g.v[i]; float3 x=root+(P(i)-root)*grow; v.p={x.x,x.y,x.z}; o.v.push_back(v); } for(uint32_t k:{0u,1u,2u,1u,3u,2u}) o.i.push_back(q+k); }
+    return o; }

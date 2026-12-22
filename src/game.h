@@ -1,0 +1,21 @@
+// What the player sees and does: loading, home screen, riding, pause. The window and the recorder both drive this.
+#pragma once
+#include "camera.h"
+#include <atomic>
+#include <set>
+#define GAME_NAME_1 "KNUCKLE"
+#define GAME_NAME_2 "MILE"
+struct Keys { std::set<int> down; std::vector<int> pressed; float2 mouse=simd_make_float2(-1,-1); bool click=false; };      // key numbers are the Mac's own; mouse in menu units
+enum { K_LEFT=123, K_RIGHT=124, K_DOWN=125, K_UP=126, K_ENTER=36, K_ESC=53, K_SPACE=49, K_R=15, K_C=8 };
+struct Save { std::string file; std::map<std::string,float> n; void load(const std::string&f); void store(); };          // best laps and settings
+struct Game {
+    enum Page { LOADING, HOME, RIDE, PAUSED };
+    Renderer&R; std::string root; bool wait=false, demo=false, quit=false;      // wait = build worlds without a background thread (recorder); demo = the computer rides
+    Page page=LOADING; Race race; Save save; int cam=CHASE; float t=0, pageT=0;
+    Game(Renderer&r,const std::string&rt):R(r),root(rt){}
+    void start(); void update(float dt,const Keys&k); void draw(id<MTLTexture> out,id<MTLCommandBuffer> cb);
+private:
+    CamRig rig; Camera shot; std::vector<Look> looks; bool cut=true; float acc=0, wipe=-1, dim=1; int pick=0, loaded=-1, asked=-1, item=0, lastShot=-1; std::function<void()> then; float2 mouse; bool click=false, hot=false;
+    std::shared_ptr<World> next; std::atomic<bool> ready{false}; std::atomic<float> prog{0}; std::atomic<const char*> step{""};
+    void ask(int track,bool models=false); void go(std::function<void()> f); void attract(); void ride(); void homePage(const Keys&k,float dt); void drawHome(UI&u); void drawLoading(UI&u); void drawHud(UI&u); void drawPause(UI&u); void drawWipe(UI&u); bool over(float x,float y,float w,float h);
+};

@@ -1,20 +1,22 @@
 // Where the camera is: behind the rider, beside, in front, in the rider's eyes, or standing still at the roadside.
 #pragma once
 #include "renderer.h"
-enum CamMode { CHASE, SIDE, FRONT, EYES, ROADSIDE, ORBIT };
+enum CamMode { CHASE, SIDE, FRONT, EYES, ROADSIDE, ORBIT, DRONE, LOW };
 struct CamRig { float yaw=0, fov=60, roll=0, h=0; float3 off=v3(0,0,0); bool fresh=true; float3 post=v3(0,0,0); float postS=-1e9f; };
 inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t){
     const Track&T=*r.trk; const Body&b=r.b[who]; float3 pos=v3(b.x,b.y,b.z), f=v3(sinf(b.yaw),0,cosf(b.yaw)), rt=v3(cosf(b.yaw),0,-sinf(b.yaw)); Camera c; float v=b.speed; auto k=[&](float rate){ return m.fresh||dt<=0?1.f:1-expf(-dt*rate); };
     if(mode==CHASE){
         float ahead=remainderf(atan2f(T.at(b.s+8+v*.55f,0).x-T.at(b.s,0).x,T.at(b.s+8+v*.55f,0).z-T.at(b.s,0).z)-b.yaw,6.2831853f); if(fabsf(ahead)>1.2f) ahead=0;
-        m.yaw=m.fresh?b.yaw:remainderf(m.yaw+remainderf(b.yaw+ahead*.30f-m.yaw,6.2831853f)*k(7.5f),6.2831853f); float3 g=v3(sinf(m.yaw),0,cosf(m.yaw)), gr=v3(cosf(m.yaw),0,-sinf(m.yaw)); m.fov+=(56+v*.30f+b.throttle*2-m.fov)*k(3); m.roll+=(-b.lean*.24f-m.roll)*k(6); m.h+=(b.grade-m.h)*k(4);
-        float back=3.75f+v*.010f; float3 want=-g*back+v3(0,1.62f+v*.002f-sinf(m.h)*back*.8f,0)+gr*(b.lean*.42f); m.off+=(want-m.off)*k(12); c.eye=pos+m.off; c.at=pos+g*7+v3(0,1.02f+sinf(m.h)*5,0)+gr*(b.lean*.25f); c.fov=m.fov; c.roll=m.roll;
+        m.yaw=m.fresh?b.yaw:remainderf(m.yaw+remainderf(b.yaw+ahead*.30f-m.yaw,6.2831853f)*k(7.5f),6.2831853f); float3 g=v3(sinf(m.yaw),0,cosf(m.yaw)), gr=v3(cosf(m.yaw),0,-sinf(m.yaw)); m.fov+=(56+v*.30f+b.throttle*2-m.fov)*k(3); m.roll+=(-b.lean*.07f-m.roll)*k(6); m.h+=(b.grade-m.h)*k(4);
+        float back=3.75f+v*.010f; float3 want=-g*back+v3(0,1.62f+v*.002f-sinf(m.h)*back*.8f,0)-gr*(b.lean*.20f); m.off+=(want-m.off)*k(12); c.eye=pos+m.off; c.at=pos+g*7+v3(0,1.02f+sinf(m.h)*5,0)+gr*(b.lean*.95f); c.fov=m.fov; c.roll=m.roll;
         float sh=(v*v*.0000011f+b.shake*.016f); c.eye+=v3(vnoise(t*11,1)-.5f,vnoise(t*13,2)-.5f,vnoise(t*12,3)-.5f)*sh*2; }
     if(mode==SIDE){ c.eye=pos+rt*2.7f+f*.55f+v3(0,.85f,0); c.at=pos+v3(0,.82f,0); c.fov=50; }
     if(mode==FRONT){ c.eye=pos+f*4.4f-rt*1.2f+v3(0,.75f,0); c.at=pos+v3(0,.88f,0); c.fov=46; }
     if(mode==EYES){ m.roll+=(-b.lean*.75f-m.roll)*k(10); c.eye=pos+f*.16f+v3(0,1.40f-fabsf(b.lean)*.25f,0)+rt*(b.lean*.72f); c.at=c.eye+f*10+rt*(b.lean*1.6f)-v3(0,1.0f-sinf(b.grade)*10,0); c.fov=80+v*.12f; c.roll=m.roll; }
     if(mode==ROADSIDE){ if(b.s>m.postS+34||b.s<m.postS-160||m.fresh){ m.postS=T.wrapS(b.s+95); int i=int(m.postS/40); float sd=h01(i,5)<.5f?-1:1; m.post=T.at(m.postS,sd*(T.def.half+2.6f)); m.post.y=std::max(m.post.y,T.ground(m.post.x,m.post.z))+.55f+1.5f*h01(i,6); } c.eye=m.post; c.at=pos+v3(0,.85f,0); float d=length(c.at-c.eye); c.fov=std::clamp(2*atanf(3.4f/std::max(d,3.f))*57.3f,8.f,58.f); }
     if(mode==ORBIT){ float a=t*.16f+.6f; c.eye=pos+v3(sinf(a)*4.6f,1.15f+.35f*sinf(t*.11f),cosf(a)*4.6f); c.at=pos+v3(0,.72f,0); c.fov=44; }
+    if(mode==DRONE){ float a=b.yaw+2.65f+sinf(t*.17f)*.75f, r=9.5f+1.5f*sinf(t*.23f); m.yaw=m.fresh?a:remainderf(m.yaw+remainderf(a-m.yaw,6.2831853f)*k(1.6f),6.2831853f); float3 want=v3(sinf(m.yaw)*r,2.0f+.9f*sinf(t*.19f+1),cosf(m.yaw)*r); m.off=m.fresh?want:m.off+(want-m.off)*k(3); c.eye=pos+m.off; c.at=pos+f*3.5f+v3(0,.9f,0); c.fov=50; }
+    if(mode==LOW){ float3 want=f*6.2f+rt*1.9f+v3(0,.42f,0); m.off=m.fresh?want:m.off+(want-m.off)*k(5); c.eye=pos+m.off; c.at=pos+v3(0,.95f,0)-rt*.3f; c.fov=40; }
     if(mode!=ROADSIDE){ float gh=std::max(T.map(c.eye.x,c.eye.z),T.roadDist(c.eye.x,c.eye.z)<T.def.half+3?T.ground(c.eye.x,c.eye.z):-99.f)+.40f; if(c.eye.y<gh) c.eye.y=gh; }
     m.fresh=false; return c;
 }

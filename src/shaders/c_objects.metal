@@ -42,7 +42,7 @@ fragment GB mesh_fs(VO v [[stage_in]], bool front [[front_facing]], constant Fra
     if(ob.tex&2) N=tipped(N,v.w,v.uv,Nt.sample(smpR,v.uv,bias(lb)).rgb*2-1);
     if(ob.kind==1) leathers(v.b,ob,c,N,rough,coat);
     if(ob.kind==3){ float l=lum(c); c=mix(c,ob.tint.rgb*(.35f+l*3),smoothstep(.02f,.06f,l)*.0f); }
-    if(v.mr.w>.99f&&ob.kind==0){ type=1; coat=v.mr.z; }                          // a lamp: its brightness travels in the coat channel
+    if(v.mr.w>.99f&&ob.kind==0){ type=1; coat=v.mr.z; if(c.r>c.g*6){ float st=smoothstep(.25f,.5f,fabs(fract(v.b.y*70)-.5f)*2); coat*=(.35f+1.5f*ob.tint2.x)*(.45f+.55f*st); } }                          // a lamp: its brightness travels in the coat channel
     // very small shiny details would sparkle: soften them when they are smaller than a pixel
     float3 dn=fwidth(N); rough=sqrt(saturate(rough*rough+min(dot(dn,dn)*.25f,.12f)));
     return {float4(sqrt(saturate(c)),ao),float4(N,clamp(rough,.045f,1.f)),float4(metal,coat,trans,type),motion(v.w,v.pw,f)};

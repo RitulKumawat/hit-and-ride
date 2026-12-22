@@ -12,7 +12,7 @@ static BikeModel naked(id<MTLDevice> dev,const std::string&A){
         bool paint=p.mat=="Paint"; for(auto&v:p.g.v){ v.p={(v.p.x-o.x)*S,(v.p.y-o.y)*S,-(v.p.z-o.z)*S}; v.n.z=-v.n.z; if(paint) v.mr={0,90,255,200}; if(is("Tires")){ v.col={34,33,32,255}; v.mr.y=205; } if(is("Glass")){ v.col={60,60,62,255}; v.mr={0,20,255,0}; } if(is("Seat")) v.mr={0,150,0,0}; if(is("Black_Paint")||is("Wheels")) v.mr.z=120; v.mr.y=std::max<uint8_t>(v.mr.y,30);
             if(nd("tail light")) v.col={210,10,8,255}; if(nd("projector")||nd("LED Lenses")){ v.col={235,226,205,255}; v.mr={0,60,46,255}; } if(nd("tail light LED")||nd("tail light glass")) v.mr={0,60,30,255}; }
         append(part[k],p.g); }
-    for(int i=0;i<4;i++){ B.part[0][i]=upload(dev,part[i]); B.part[1][i]=upload(dev,simplify(part[i],.16f)); B.part[2][i]=upload(dev,simplify(part[i],.022f,true)); } return B;
+    for(int i=0;i<4;i++){ B.part[0][i]=upload(dev,simplify(part[i],.30f)); B.part[1][i]=upload(dev,simplify(part[i],.16f)); B.part[2][i]=upload(dev,simplify(part[i],.022f,true)); } return B;
 }
 static int tris(const Mesh*m,int n){ int c=0; for(int i=0;i<n;i++) c+=m[i].count/3; return c; }
 void Models::load(id<MTLDevice> dev,id<MTLCommandQueue> q,const std::string&root){
@@ -25,6 +25,6 @@ void Models::load(id<MTLDevice> dev,id<MTLCommandQueue> q,const std::string&root
     for(auto&p:h.parts){ bool vis=p.node.find("Glass")!=std::string::npos; for(auto&v:p.g.v){ float3 x=v3(v.p.x,v.p.y,v.p.z); lo=simd_min(lo,x); hi=simd_max(hi,x); if(vis){ gl+=x; gn++; } } append(k,p.g); }
     float3 c=(lo+hi)/2; gl=gl/gn-c; float s=25.2f/(hi.x-lo.x), zf=gl.z<0?-1:1; int hj=rig.head; float3 at=m.skin.bind[hj]+v3(0,8.5f,2.5f);
     for(auto&v:k.v){ v.p={(v.p.x-c.x)*s*zf+at.x,(v.p.y-c.y)*s+at.y,(v.p.z-c.z)*s*zf+at.z}; v.n.x*=zf; v.n.z*=zf; v.mr.z=230; v.jn={uint8_t(hj),0,0,0}; v.wt={255,0,0,0}; }
-    id<MTLTexture> hb=modelTex(dev,q,h,h.parts[0].base,true), ha=modelTex(dev,q,h,h.parts[0].arm,false); helmet[0]=upload(dev,simplify(k,.30f)); helmet[1]=upload(dev,simplify(k,.05f)); helmet[2]=upload(dev,simplify(k,.01f,true)); for(auto&x:helmet){ x.base=hb; x.arm=ha; }
+    id<MTLTexture> hb=modelTex(dev,q,h,h.parts[0].base,true), ha=modelTex(dev,q,h,h.parts[0].arm,false); helmet[0]=upload(dev,simplify(k,.18f)); helmet[1]=upload(dev,simplify(k,.06f,true)); helmet[2]=upload(dev,simplify(k,.01f,true)); for(auto&x:helmet){ x.base=hb; x.arm=ha; }
     printf("rider: %d, %d, %d triangles; helmet %d, %d, %d\n",suit[0].count/3,suit[1].count/3,suit[2].count/3,helmet[0].count/3,helmet[1].count/3,helmet[2].count/3);
 }

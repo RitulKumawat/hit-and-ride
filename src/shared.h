@@ -46,6 +46,9 @@ struct Frame {
     float4 jitter;                 // xy jitter in pixels, z frame number, w speed
     float4 map;                    // world x,z of the map corner, 1/size, metres per texel
     float4 look;                   // wetness, haze, exposure, menu blur
+    float4 sunSky;                 // where the sun is in the sky photo (the light itself comes from a little higher), amount of valley mist
+    float4 fill;                   // strength of the light from the sky, colour left in the sky, colour left in its light
+    float4 grade;                  // colour of the sky round the sun, brightness of the sky
     float4 roadc;                  // half width, length of the lap, biome, texture lod bias
 };
 struct Light { float4 posR; float4 col; float4 dir; };         // position + reach, colour, direction + cosine of the cone (-1 = all round)
@@ -53,4 +56,7 @@ struct Obj { float4x4 model, prev; float4 tint, tint2; int32_t tex, kind, skinne
 struct Sprite { float4 pos; float4 col; float4 misc; };         // position + size, colour + opacity, turn, kind (0 smoke, 1 glow, 2 spark), stretch, seed
 struct UIV { float2 pos, uv; float4 col; float4 box; float4 kind; };   // box = half size, radius, softness; kind.x = 0 shape, 1 letters, 2 picture
 struct Inst { float4 posScale; float4 rot; };                 // yaw in rot.x, tilt in y,z, random in w
+struct ImpInfo { float halfW, y0, height; int32_t layer; float4 tint; };                 // a plant's size, its first picture, its colour
+struct FloraU { float2 centre; float cell; int32_t side; int32_t first, kinds; float reach, nearRoad; float lo, hi, lod0, lod1; float slope, zoom; int32_t family, pad; };      // one family of plants on one grid
+struct FloraDraw { uint32_t list, count, cap, mesh; };
 #endif

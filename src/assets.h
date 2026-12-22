@@ -15,7 +15,9 @@ id<MTLTexture> loadPacked(id<MTLDevice> d,id<MTLCommandQueue> q,const std::strin
 id<MTLTexture> modelTex(id<MTLDevice> d,id<MTLCommandQueue> q,const Model&m,int i,bool srgb);
 Mesh upload(id<MTLDevice> d,const Geo&g);
 void append(Geo&a,const Geo&b);
+bool readGeo(const std::string&file,Geo&g); void writeGeo(const std::string&file,const Geo&g);
 Geo decimate(const Geo&g,float cell);
-Geo prune(const Geo&g,float keep);                    // fewer but bigger leaves
+Geo prune(const Geo&g,float keep,float most=2.6f,float big=.12f);                    // fewer but bigger leaves
+Geo needles(const Geo&g,float keep,float grow);
 void box(Geo&o,float3 c,float3 s,float yaw,u8x4 col,u8x4 mr);
 void tube(Geo&o,const std::vector<float3>&p,float r0,float r1,int seg,u8x4 col,u8x4 mr);

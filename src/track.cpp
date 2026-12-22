@@ -12,7 +12,7 @@ static float2 rightOf(float2 t){ return f2(t.y,-t.x); }
 const std::vector<TrackDef>& trackList(){
     static const std::vector<TrackDef> L={
         {"coast","LIGHTHOUSE LOOP","Coast road, sunset","Sea on one side, a wall of hills on the other.",COAST,3,11,5.6f,
-         "kloppenheim_06_puresky",2.35f,14.f,{9.6f,6.4f,3.55f},1.05f,1,0,0,{"asphalt_02","withered_grass","rocky_trail","rock_face_03"}},
+         "kloppenheim_06_puresky",3.93f,9.5f,{10.2f,5.9f,2.6f},1.12f,1.15f,.62f,0,{1.20f,.80f,.46f,.44f},1,1.35f,.74f,.80f,{"asphalt_02","withered_grass","rocky_trail","rock_face_03"}},
     };
     return L;
 }
@@ -133,7 +133,7 @@ void Track::build(const TrackDef&d,const std::string&cache,std::function<void(fl
         h[o]=v; soil[o]=dep[size_t(b/2)*N+a/2]; } });
     // barriers where the land falls away, and on the outside of the tight bends
     rail.assign(n,0);
-    for(int i=0;i<n;i++) for(int s=0;s<2;s++){ float sg=s?1:-1; float2 r=rightOf(t[i])*sg, a=p[i]+r*(F+9),b=p[i]+r*(F+20); float drop=y[i]-std::min(map(a.x,a.y),map(b.x,b.y)); bool bend=curv[i]*sg<-1/150.f; if(drop>3.2f||(bend&&drop>-1.0f)) rail[i]|=1<<s; }
+    for(int i=0;i<n;i++) for(int s=0;s<2;s++){ float sg=s?1:-1; float2 r=rightOf(t[i])*sg, a=p[i]+r*(F+7),b=p[i]+r*(F+17); float d1=y[i]-map(a.x,a.y), d2=y[i]-map(b.x,b.y); bool bend=curv[i]*sg<-1/170.f; if(d1>1.2f||d2>3.2f||(bend&&d2>-1.0f)) rail[i]|=1<<s; }   // only where a fall would hurt
     for(int s=0;s<2;s++){ uint8_t bit=1<<s; auto has=[&](int i){ return (rail[wrap(i)]&bit)!=0; }; auto runs=[&](bool from,int gap){ for(int i=0;i<n;i++) if(has(i)==from&&has(i+1)!=from){ int k=1; while(k<gap&&has(i+k)!=from) k++; if(k<gap) for(int q=1;q<k;q++){ if(from) rail[wrap(i+q)]|=bit; else rail[wrap(i+q)]&=~bit; } } }; runs(true,36); runs(false,30); }
     float T=0; for(int i=0;i<n;i++) T+=ds/std::min(vmax[i],66.f); float k=0; for(float c:curv) k=std::max(k,fabsf(c));
     say(1,"Ready"); printf("%s: %.2f km, climbs %.0f to %.0f m, tightest bend %.0f m, fast lap about %.0f s, barriers %.0f%%\n",d.name.c_str(),len/1000,*std::min_element(y.begin(),y.end()),*std::max_element(y.begin(),y.end()),1/k,T,100.f*std::count_if(rail.begin(),rail.end(),[](uint8_t r){return r;})/n);
@@ -156,3 +156,5 @@ float3 Track::at(float s,float d) const {
     s=wrapS(s); float f=s/ds; int i=wrap(int(f)),j=wrap(i+1); float u=f-int(f); float2 c=lerp2(p[i],p[j],u), r=rightOf(simd_normalize(lerp2(t[i],t[j],u)));
     return simd_make_float3(c.x+r.x*d,lerpf(y[i],y[j],u)+lerpf(bank[i],bank[j],u)*std::clamp(d,-7.f,7.f),c.y+r.y*d);
 }
+
+const TrackShape& shapeOf(int i){ static std::vector<TrackShape> L; if(L.empty()) for(auto&d:trackList()){ Track t; t.outline(d); TrackShape s; s.km=t.len/1000; float2 lo=t.p[0],hi=lo; for(auto&q:t.p){ lo=simd_min(lo,q); hi=simd_max(hi,q); } float2 c=(lo+hi)*.5f; float k=2/std::max(hi.x-lo.x,hi.y-lo.y); for(int j=0;j<t.n;j+=12) s.p.push_back((t.p[j]-c)*k); bool in=false; for(int j=0;j<t.n;j++){ bool b=fabsf(t.curv[j])>1/130.f; if(b&&!in) s.corners++; in=b; } L.push_back(s); } return L[i]; }
