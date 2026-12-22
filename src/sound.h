@@ -20,7 +20,7 @@ private:
 
 struct Heard { float revs=0,gas=0,gain=0,pan=0,far=0; int bike=0; };          // one engine as heard from the camera
 struct Scene {                                                               // what the picture tells the sound, 60 times a second
-    Heard bike[6]; float wind=0,gravel=0,skid=0,roll=0,sea=0,hum=0,insects=0,scrape=0,world=1,music=1,muffle=0; };
+    Heard bike[6]; float wind=0,gravel=0,skid=0,roll=0,sea=0,hum=0,insects=0,rain=0,scrape=0,world=1,music=1,muffle=0; };
 struct Sound {
     enum { HIT=1, CLUNK, THUD, PUNCH, BEEP, GO, CLICK, CHIME, WHOOSH, HORN, SIREN };
     void start(); void stop();                                                // live through the loudspeakers
@@ -31,6 +31,6 @@ struct Sound {
 private:
     void*live=nullptr; Scene slot[4]; std::atomic<int> newest{0}; struct Shot{ int what; float power,pan; int age; uint32_t seed; }; Shot queue[32]; std::atomic<uint32_t> put{0}; uint32_t got=0; std::vector<Shot> playing;
     std::atomic<std::shared_ptr<Tune>*> coming{nullptr}; std::shared_ptr<Tune> tune,old; std::atomic<bool> back{false}; int at=0; float fade=0;
-    Engine eng[6]; Heard ear[6]; bool have[6]={}; Scene s; snd::Dice r{7}; snd::Filter wind1,wind2,gravel1,gravel2,sea1,skid1,skid2,mufL,mufR,ins; snd::Low1 gusts{.7f},waves{.13f},roll1{260},farL[6]; float gustV=0,waveV=0,phIns=0,limit=1; snd::Hall room{.55f,.9f,4200}; std::vector<float> lastDist,cutT; std::vector<int> lastGear; int who[6]={-1,-1,-1,-1,-1,-1}; simd_float3 lastEye{}; bool ready=false; float musG=0,worG=0;
+    Engine eng[6]; Heard ear[6]; bool have[6]={}; Scene s; snd::Dice r{7}; snd::Filter wind1,wind2,gravel1,gravel2,sea1,skid1,skid2,mufL,mufR,ins,rain1,rain2; float dropE=0; snd::Low1 gusts{.7f},waves{.13f},roll1{260},farL[6]; float gustV=0,waveV=0,phIns=0,limit=1; snd::Hall room{.55f,.9f,4200}; std::vector<float> lastDist,cutT; std::vector<int> lastGear; int who[6]={-1,-1,-1,-1,-1,-1}; simd_float3 lastEye{}; bool ready=false; float musG=0,worG=0;
     float oneShot(Shot&h);
 };

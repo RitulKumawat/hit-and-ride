@@ -8,7 +8,7 @@ struct TrackDef {
     std::string id, name, place, line;      // line = one sentence for the menu
     int biome, laps, seed; float half;      // half = half the width of the tarmac, metres
     std::string sky; float sunAz, minEl;    // where the sun sits in our world (radians), and the lowest it may be (degrees)
-    float3 sun; float exposure, haze, wet, night; float4 grade; float mist, fill, skyCol, fillCol;        // grade = tint of the sky around the sun, brightness of the sky
+    float3 sun; float exposure, haze, wet, night; float4 grade; float mist, fill, skyCol, fillCol, env;        // env = brings every sky photo to the same brightness; grade = tint of the sky around the sun, brightness of the sky
     std::string ground[4];                  // texture sets: road, soft ground, bare ground, rock
 };
 const std::vector<TrackDef>& trackList();
@@ -34,7 +34,9 @@ struct Track {
     float val(const std::vector<float>&v,float s) const { float f=wrapS(s)/ds; int i=int(f); return lerpf(v[wrap(i)],v[wrap(i+1)],f-i); }
     float3 at(float s,float d) const;                    // a point beside the road, on the tarmac plane
     float dir(int i) const { return atan2f(t[wrap(i)].x,t[wrap(i)].y); }
-    float bar() const { return def.half+.75f; }          // where the barrier stands
+    bool roofed(float s) const { return def.biome==CITY&&s>len*.805f&&s<len*.925f; }      // under the elevated railway no rain falls
+    float bar() const { return def.half+(def.biome==CITY?.95f:.75f); }          // where the barrier stands
 private:
+    std::vector<float> nearD, nearS; void nearGrid(); float2 near(float x,float z) const;      // rough distance to the road and how far round the lap, before the land exists
     void centreline(const std::vector<float3>&c); void erode(std::vector<float>&g,int N); std::vector<float3> route() const; float base(float x,float z) const; void racingLine();
 };

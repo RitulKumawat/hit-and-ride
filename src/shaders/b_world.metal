@@ -1,3 +1,5 @@
+// rings where raindrops hit standing water
+static float2 rings(float2 p,float t){ float2 g=0; for(int k=0;k<2;k++){ float2 q=p*(k?3.1f:2.2f)+k*7.3f, c=floor(q), u=fract(q)-.5f; float h=h01(int(c.x)+k*331,int(c.y)), ph=fract(t*(.9f+.5f*h)+h*7), r=ph*.42f; float2 o=(float2(h01(int(c.x)+9,int(c.y)+k),h01(int(c.x),int(c.y)+17+k))-.5f)*.16f; float d=length(u-o), w=sin((d-r)*62)*smoothstep(.09f,.0f,fabs(d-r))*(1-ph)*(1-ph); g+=(u-o)/max(d,.01f)*w; } return g; }
 // ================= ground materials, shared by the hills and the roadside
 struct Mat { float3 a, dn; float ao, r; };                   // colour, how far to tip the normal, occlusion, roughness
 static Mat mixm(Mat a,Mat b,float t){ return {mix(a.a,b.a,t),mix(a.dn,b.dn,t),mix(a.ao,b.ao,t),mix(a.r,b.r,t)}; }
@@ -20,7 +22,7 @@ static Cover coverOf(float3 n1,float3 n2,float3 n3,float y,float slope,float4 in
     float rd=inf.r*RD_MAX, hollow=inf.g*2-1, soil=inf.b*2-1, macro=n2.r*2-1, med=n1.g*2-1, med2=n1.r*2-1, fine=n3.b*2-1, edge=f.roadc.x+VERGE; int biome=int(f.roadc.z); Cover c={0,0,0,0};
     if(biome==COAST){ float cr=n3.r*2-1; c.rock=smoothstep(.10f,.20f,slope*.9f+med*.11f+med2*.10f+cr*.13f-soil*.05f-.02f)*smoothstep(edge+4,edge+12,rd); c.dry=smoothstep(-.18f,.38f,med*.75f+macro*.55f+.10f*fine-hollow*.10f)*smoothstep(150.f,60.f,y)*.95f;
         c.shrub=(1-c.dry*.9f)*(1-c.rock*.62f)*smoothstep(edge+1.0f,edge+5.5f,rd+med2*2.5f)*smoothstep(3.6f,8.f,y)*.95f; c.tree=(smoothstep(.02f,.34f,med2*.8f-macro*.35f+hollow*.10f)*.34f+.022f)*smoothstep(edge+5,edge+16,rd)*smoothstep(7.f,16.f,y)*(1-c.rock*.45f); }
-    if(biome==ALPINE){ float snow=smoothstep(190.f,260.f,y+med*30); c.rock=smoothstep(.24f,.38f,slope+med*.12f+fine*.05f-soil*.08f); c.dry=smoothstep(-.10f,.30f,med*.8f+macro*.4f); c.tree=saturate(smoothstep(-.42f,.10f,med2*.55f-macro*.6f+hollow*.12f)*.86f+.03f)*smoothstep(edge+3.5f,edge+12,rd+med*4)*(1-c.rock*.7f)*(1-snow)*smoothstep(1.5f,4.f,y); c.shrub=(.10f+.50f*smoothstep(.0f,.3f,med))*smoothstep(edge+1.2f,edge+5,rd)*(1-c.rock)*(1-snow)*smoothstep(1.5f,3.f,y); }
+    if(biome==ALPINE){ float snow=smoothstep(125.f,185.f,y+med*22+macro*20); c.rock=smoothstep(.24f,.38f,slope+med*.12f+fine*.05f-soil*.08f); c.dry=smoothstep(-.10f,.30f,med*.8f+macro*.4f); c.tree=saturate(smoothstep(-.42f,.10f,med2*.55f-macro*.6f+hollow*.12f)*.86f+.03f)*smoothstep(edge+3.5f,edge+12,rd+med*4)*(1-c.rock*.7f)*(1-snow)*smoothstep(1.5f,4.f,y); c.shrub=(.10f+.50f*smoothstep(.0f,.3f,med))*smoothstep(edge+1.2f,edge+5,rd)*(1-c.rock)*(1-snow)*smoothstep(1.5f,3.f,y); }
     if(biome==DESERT){ c.rock=smoothstep(.16f,.28f,slope+med*.08f+fine*.04f-soil*.06f); c.dry=1; c.shrub=(.05f+.34f*smoothstep(-.05f,.35f,med+macro*.4f-hollow*.2f))*smoothstep(edge+.6f,edge+3,rd)*(1-c.rock*.9f); c.tree=.030f*smoothstep(edge+3,edge+9,rd)*(1-c.rock)*smoothstep(-.1f,.3f,med2); }
     return c; }
 static Cover coverAt(float2 p,float y,float slope,float4 inf,constant Frame&f,texture2d<float> Nz){ return coverOf(Nz.sample(smpR,p/53,level(0)).rgb,Nz.sample(smpR,p.yx/411,level(0)).rgb,Nz.sample(smpR,p/6.1f,level(0)).rgb,y,slope,inf,f); }
@@ -44,6 +46,23 @@ static Mat groundMat(float3 w,float3 N,float4 inf,float dist,constant Frame&f,ar
         float shore=smoothstep(4.2f,1.4f,w.y+med*1.1f)*smoothstep(.40f,.2f,slope), wetS=smoothstep(1.0f,.25f,w.y); m.a=mix(m.a,mix(float3(.40,.32,.22),float3(.15,.115,.080),wetS)*(.9f+.2f*fine),shore); m.r=mix(m.r,mix(.95f,.28f,wetS),shore); m.dn*=1-.7f*shore;
         if(cv.rock>.2f&&w.y<3.5f) { float k=smoothstep(3.2f,.8f,w.y+fine*.6f)*cv.rock; m.a*=1-.55f*k; m.r=mix(m.r,.3f,k); }                 // rocks wet from the sea
     }
+    else if(biome==DESERT){                                                                                                                       // sand, cracked flats, and rock in layers: every layer was once the bottom of a sea
+        Mat sa=photo(T,1,w.xz,dx,dy,.30f,dist,lb,0); float l=lum(sa.a)/.20f; sa.a=mix(float3(.46,.235,.105),float3(.56,.33,.165),saturate(.5f+.6f*macro+.3f*med))*mix(1.f,l,.75f)*(.92f+.16f*fine); sa.r=.93f; m=sa;
+        float flat=smoothstep(.10f,.32f,med*.8f-macro*.5f-hollow*.2f)*smoothstep(.10f,.05f,slope)*smoothstep(edge+2,edge+8,rd); if(flat>.01f){ Mat cr=photo(T,2,w.xz,dx,dy,.22f,dist,lb,0); cr.a=mix(cr.a,float3(.50,.29,.155)*lum(cr.a)/.21f,.55f); m=mixm(m,cr,flat*.85f); }
+        float grit=smoothstep(edge+2.6f,edge+.4f,rd+med*1.3f+fine*.9f); m.a*=1-.24f*grit;
+        if(cv.rock>.01f){ Mat ro=cliff(T,w,N,.075f,dist,lb); float g=lum(ro.a)/.17f, y=w.y+med*2.2f+macro*7+fine*.35f; float b1=Nz.sample(smpR,float2(y/61,.13f)).g, b2=Nz.sample(smpR,float2(y/17,.57f)).r, b3=Nz.sample(smpR,float2(y/5.3f,.81f)).b; float3 c=mix(float3(.40,.150,.066),float3(.54,.255,.125),smoothstep(.36f,.62f,b1)); c=mix(c,float3(.60,.385,.225),smoothstep(.57f,.66f,b2)*.75f); c=mix(c,float3(.25,.088,.046),smoothstep(.60f,.68f,b3)*.65f);
+            float drip=smoothstep(.55f,.72f,Nz.sample(smpR,float2(dot(w.xz,normalize(float2(-N.z,N.x)+1e-4f))/7.3f,w.y/90)).g)*smoothstep(.45f,.8f,slope); c*=1-.42f*drip; ro.a=c*mix(1.f,g,.8f)*(1+.22f*hollow); ro.dn*=2.1f; ro.r=.88f; m=mixm(m,ro,cv.rock); }
+    }
+    else if(biome==ALPINE){                                                                                                                       // meadow, forest floor, grey rock, snow on everything that is high and not too steep
+        float snow=smoothstep(118.f,168.f,w.y+med*22+macro*20+fine*3+hollow*8)*smoothstep(.62f,.36f,slope+fine*.05f); Mat gr=photo(T,2,w.xz,dx,dy,.34f,dist,lb,0); float l=lum(gr.a)/.13f; gr.a=mix(float3(.085,.118,.034),float3(.165,.150,.056),saturate(cv.dry*.75f+.25f*fine+.1f))*mix(1.f,l,.8f)*(.9f+.25f*med); m=gr;
+        float fl=saturate(cv.tree*1.25f); if(fl>.01f){ Mat fo=photo(T,1,w.xz,dx,dy,.30f,dist,lb,0); fo.a*=float3(.70,.66,.60); m=mixm(m,fo,fl*.9f); } float br=smoothstep(edge+2.4f,edge+.4f,rd+med*1.2f+fine*.8f); if(br>.01f){ Mat ea=grey(photo(T,1,w.xz,dx,dy,.42f,dist,lb,0),.7f,float3(1.05,1.0,.95)); m=mixm(m,ea,br); }
+        if(cv.rock>.01f){ Mat ro=grey(cliff(T,w,N,.105f,dist,lb),.55f,float3(1.02,1.0,.98)); ro.a*=.92f+.30f*macro+.25f*hollow+.25f*fine; ro.dn*=2.0f; m=mixm(m,ro,cv.rock); }
+        canopy(m,w,cv.tree,smoothstep(420.f,1500.f,dist),float3(.022,.036,.018),float3(.034,.046,.020),f,Cn);
+        if(snow>.01f){ float sp=n3.r*.5f+Nz.sample(smpR,w.xz/1.7f).g-.5f; Mat sn; sn.a=float3(.80,.83,.88)*(.95f+.07f*fine); sn.dn=float3(n1.r*.10f+n3.r*.12f,0,n1.g*.10f+n3.g*.12f); sn.ao=1; sn.r=.55f+.2f*fine; float dirty=smoothstep(edge+4.5f,edge+.3f,rd+fine)*.55f; sn.a=mix(sn.a,float3(.36,.35,.34),dirty*saturate(.6f+sp)); m=mixm(m,sn,smoothstep(.25f,.6f,snow+.35f*sp)); }
+        float shore=smoothstep(2.6f,.7f,w.y+med*.8f)*smoothstep(.40f,.2f,slope), wetS=smoothstep(.8f,.15f,w.y); m.a=mix(m.a,mix(float3(.26,.25,.23),float3(.09,.09,.08),wetS)*(.85f+.35f*fine),shore); m.r=mix(m.r,mix(.9f,.3f,wetS),shore);
+    }
+    else {                                                                                                                                        // the city: paving near the street, asphalt behind
+        Mat pa=grey(photo(T,1,w.xz,dx,dy,.40f,dist,lb,0),.5f,float3(.62,.62,.64)); Mat as=grey(photo(T,2,w.xz,dx,dy,.20f,dist,lb,0),.6f,float3(.34,.34,.36)); m=mixm(pa,as,smoothstep(16.f,18.f,rd)); m.a*=.85f+.25f*med; float wt=saturate(f.look.x*(.45f+.7f*(n1.r*.6f+.5f))), pd=smoothstep(.62f,.86f,wt+fine*.14f); m.a*=1-.45f*wt; m.r=mix(m.r,mix(.30f,.05f,pd),wt); m.dn*=1-mix(.45f,.96f,pd)*wt; if(dist<30&&pd>0){ float2 q=rings(w.xz,f.eye.w)*pd*smoothstep(30.f,12.f,dist); m.dn+=float3(q.x,0,q.y)*.20f; } }
     m.dn*=1.15f; m.ao*=saturate(.72f+.36f*inf.a); return m;
 }
 
@@ -64,8 +83,8 @@ vertex RO road_vs(uint id [[vertex_id]], constant Frame&f [[buffer(0)]], const d
 fragment GB road_fs(RO v [[stage_in]], constant Frame&f [[buffer(0)]], array<texture2d<float>,8> T [[texture(0)]], texture2d<float> Nm [[texture(8)]], texture2d<float> I [[texture(9)]], texture2d<float> Nz [[texture(10)]], texture2d<float> Cn [[texture(11)]]) {
     float3 w=v.w, N=normalize(v.n), tn=normalize(v.t), rt=normalize(cross(N,tn)); float s=v.uv.x, d=v.uv.y, a=fabs(d), H=f.roadc.x, dist=distance(w,f.eye.xyz), lb=f.roadc.w; int biome=int(f.roadc.z); float2 dx=dfdx(w.xz),dy=dfdy(w.xz); float coat=0;
     float3 e1=Nz.sample(smpR,w.xz/2.3f).rgb*2-1, e2=Nz.sample(smpR,w.xz/23).rgb*2-1, e3=Nz.sample(smpR,float2(s/31,d/19)).rgb*2-1;
-    float edge=H+e2.g*.30f+e1.r*.20f-.12f, tar=smoothstep(edge+.05f+dist*.0006f,edge-.05f-dist*.0006f,a); Mat m;
-    if(tar<.999f){ float2 uv=mapUV(w.xz,f); float4 inf=I.sample(smpT,uv); inf.r=min(inf.r,a/RD_MAX); inf.g=.5f; inf.b=.5f; m=groundMat(w,N,inf,dist,f,T,Nz,Cn); }
+    float edge=biome==CITY?H+.60f:H+e2.g*.30f+e1.r*.20f-.12f, tar=smoothstep(edge+.05f+dist*.0006f,edge-.05f-dist*.0006f,a); Mat m;
+    if(tar<.999f){ float2 uv=mapUV(w.xz,f); float4 inf=I.sample(smpT,uv); inf.r=min(inf.r,a/RD_MAX); inf.g=.5f; inf.b=.5f; m=groundMat(w,N,inf,dist,f,T,Nz,Cn); if(biome==CITY&&a<H+.92f){ float j=smoothstep(.012f,.02f,fabs(fract(s*.8f)-.5f)*1.25f); m.a=float3(.155,.150,.142)*(.75f+.4f*e1.g)*mix(.4f,1.f,j); m.r=.42f; m.dn*=.4f; } }
     if(tar>.001f){
         Mat r=photo(T,0,w.xz,dx,dy,.46f,dist*.40f,lb,0); float grain=lum(r.a)/max(lum(T[0].sample(smpR,w.xz*.46f,level(6)).rgb),.01f); grain=mix(grain,1.f,smoothstep(26.f,70.f,dist));
         float run=Nz.sample(smpR,float2(s/97,d/2.1f)).g*2-1, run2=Nz.sample(smpR,float2(s/37,d/.62f)).b*2-1; r.a=float3(.118,.115,.112)*mix(1.f,grain,.85f)*(1+.30f*run+.17f*run2+.12f*e2.r); r.r=.86f-.10f*run2; r.ao*=.85f;
@@ -77,14 +96,15 @@ fragment GB road_fs(RO v [[stage_in]], constant Frame&f [[buffer(0)]], array<tex
         float rub=v.col.r*smoothstep(1.5f,.2f,fabs(d-(v.col.g*2-1)*H))*saturate(.65f+.7f*Nz.sample(smpR,float2(s/140,d/1.3f)).b); r.a*=1-.45f*rub; r.r-=.12f*rub;   // rubber laid down where everybody brakes
         float aa=max(fwidth(d),.004f), wear=saturate(.86f+.55f*e1.b+.30f*e2.r), yel=0, whi=smoothstep(.065f+aa,.065f-aa,fabs(a-(H-.38f)));
         float dash=smoothstep(.0f,.12f,fract(s/12))*smoothstep(.37f,.25f,fract(s/12)); bool twin=v.col.b>.5f;                                            // solid double line in bends, broken line on straights
-        if(biome==ALPINE) whi=max(whi,smoothstep(.06f+aa,.06f-aa,a)*(twin?1.f:dash)); else yel=twin?smoothstep(.055f+aa,.055f-aa,fabs(a-.13f)):smoothstep(.065f+aa,.065f-aa,a)*dash;
+        if(biome==ALPINE||biome==CITY) whi=max(whi,smoothstep(.06f+aa,.06f-aa,a)*(twin?1.f:dash)); else yel=twin?smoothstep(.055f+aa,.055f-aa,fabs(a-.13f)):smoothstep(.065f+aa,.065f-aa,a)*dash;
         float paint=max(yel,whi)*wear; r.a=mix(r.a,yel>whi?float3(.66,.36,.035):float3(.66,.645,.60),paint*.93f); r.r=mix(r.r,.50f,paint); r.dn*=1-.4f*paint;
         float sl=s<f.roadc.y*.5f?s:s-f.roadc.y; if(fabs(sl)<1.6f&&a<H-.4f){ float2 q=floor(float2(sl+1.6f,d+H)/.4f); float ck=fmod(q.x+q.y,2.f); r.a=mix(r.a,ck>.5f?float3(.70):float3(.018),smoothstep(1.6f,1.57f,fabs(sl))*saturate(wear+.2f)); r.r=.5f; }
-        float dirt=smoothstep(H-1.1f,H+.1f,a+e2.r*.8f+e1.g*.25f); r.a=mix(r.a,r.a*.5f+float3(.105,.078,.050),dirt*.7f); r.r=mix(r.r,.95f,dirt);
+        float dirt=smoothstep(H-1.1f,H+.1f,a+e2.r*.8f+e1.g*.25f); r.a=mix(r.a,r.a*.5f+(biome==DESERT?float3(.27,.140,.066):biome==ALPINE?float3(.075,.070,.060):biome==CITY?float3(.045,.044,.043):float3(.105,.078,.050)),dirt*(biome==DESERT?.88f:.7f)); r.r=mix(r.r,.95f,dirt);
         float turn=v.col.a, md=d-(v.col.g*2-1)*H, skid=turn*max(smoothstep(.16f,.05f,fabs(md+.35f+.5f*(Nz.sample(smpR,float2(s/61,.2f)).r-.5f)))*step(.45f,Nz.sample(smpR,float2(s/47,.73f)).g),smoothstep(.12f,.04f,fabs(md-.9f+.9f*(Nz.sample(smpR,float2(s/83,.6f)).g-.5f)))*step(.52f,Nz.sample(smpR,float2(s/39,.13f)).b)); r.a*=1-.55f*skid; r.r-=.10f*skid;
-        float wet=f.look.x*(1-dirt*.6f); if(wet>0){ float low=saturate(.5f+e2.g*.75f+e3.r*.55f+.35f*worn-.15f*patch), damp=saturate(wet*(.55f+.9f*low)), pud=smoothstep(.74f,.98f,wet*.55f+low*.55f); float g=(grain-1)*.55f; r.a*=1-.42f*damp; r.r=mix(r.r,mix(clamp(.40f-g*.35f,.22f,.62f),.05f,pud),damp); r.dn*=1-.88f*pud-.25f*damp*(1-pud); r.ao=mix(r.ao,1.f,.6f*damp); }
-        r.r=clamp(r.r,.05f,1.f); m=tar>.999f?r:mixm(m,r,tar); }
-    N=normalize(N+(tar>.5f?.8f:1.f)*m.dn*smoothstep(420.f,60.f,dist)); return {float4(sqrt(saturate(m.a)),m.ao),float4(N,clamp(m.r,.05f,1.f)),float4(0,coat,0,0),motion(w,w,f)};
+        float wet=f.look.x*(1-dirt*.6f); if(biome==CITY){ float low=saturate(.46f+e2.g*.80f+e3.r*.60f+.40f*worn-.20f*patch), pud=smoothstep(.44f,.74f,low+.10f*(1-grain)), g=grain-1; r.a*=.46f; r.r=mix(clamp(.27f-g*.32f,.13f,.46f),.035f,pud); r.dn*=mix(.55f,.04f,pud); r.ao=1; if(dist<38&&(s<.805f*f.roadc.y||s>.925f*f.roadc.y)){ float2 q=rings(w.xz,f.eye.w)*pud*smoothstep(38.f,14.f,dist); r.dn+=float3(q.x,0,q.y)*.22f; } }
+        else if(wet>0){ float low=saturate(.5f+e2.g*.75f+e3.r*.55f+.35f*worn-.15f*patch), damp=saturate(wet*(.55f+.9f*low)), pud=smoothstep(.74f,.98f,wet*.55f+low*.55f); float g=(grain-1)*.55f; r.a*=1-.42f*damp; r.r=mix(r.r,mix(clamp(.40f-g*.35f,.22f,.62f),.05f,pud),damp); r.dn*=1-.88f*pud-.25f*damp*(1-pud); r.ao=mix(r.ao,1.f,.6f*damp); }
+        r.r=clamp(r.r,.035f,1.f); m=tar>.999f?r:mixm(m,r,tar); }
+    N=normalize(N+(tar>.5f?.8f:1.f)*m.dn*smoothstep(420.f,60.f,dist)); return {float4(sqrt(saturate(m.a)),m.ao),float4(N,clamp(m.r,.035f,1.f)),float4(0,coat,0,0),motion(w,w,f)};
 }
 
 // ================= sea
@@ -105,7 +125,7 @@ kernel void grass_place(uint2 g [[thread_position_in_grid]], constant Frame&f [[
     int2 c=int2(floor(u.centre/u.cell))+int2(g)-u.side/2; float r0=h01(c.x,c.y), r1=h01(c.x+7919,c.y); float2 p=(float2(c)+float2(r0,r1))*u.cell; float dc=distance(p,f.eye.xz); if(dc<u.inner||dc>u.outer) return;
     float2 uv=mapUV(p,f); float y=landH(H,p,f,0); if(y<2.8f) return; float4 q=f.viewProjNJ*float4(p.x,y+.2f,p.y,1); if(dc>3&&(q.w<.2f||fabs(q.x)>q.w*1.06f+1||fabs(q.y)>q.w*1.06f+2)) return;
     float edge=f.roadc.x+VERGE; float4 inf=I.sample(smpC,uv,level(0)); float d=inf.r*RD_MAX, r2=h01(c.x,c.y+104729), r3=h01(c.x+31,c.y+977); float3 n1=Nz.sample(smpR,p/53,level(0)).rgb, n3=Nz.sample(smpR,p/6.1f,level(0)).rgb; if(d<edge-.35f+r2*.9f+n3.g*1.1f) return;
-    float ny=landN(Nm,uv).y, sl=1-ny; if(sl>.33f) return; float tuft=smoothstep(.36f,.62f,n3.r*.62f+n1.r*.42f), dens=(tuft*.92f+.08f)*smoothstep(edge-.4f,edge+2.4f,d)*smoothstep(.33f,.16f,sl); if(r3>dens) return;
+    float ny=landN(Nm,uv).y, sl=1-ny; if(sl>.33f) return; float tuft=smoothstep(.36f,.62f,n3.r*.62f+n1.r*.42f), dens=(tuft*.92f+.08f)*smoothstep(edge-.4f,edge+2.4f,d)*smoothstep(.33f,.16f,sl); if(f.roadc.z==DESERT) dens*=.10f; if(f.roadc.z==ALPINE) dens*=smoothstep(150.f,112.f,y+(n1.g*2-1)*22)*(1-.6f*coverAt(p,y,sl,inf,f,Nz).tree); if(r3>dens) return;
     Cover cv=coverAt(p,y,sl,inf,f,Nz); if(h01(c.x+77,c.y+13)<cv.shrub*.72f+cv.rock*.95f) return; float macro=Nz.sample(smpR,p.yx/411,level(0)).r*2-1, green=saturate(.62f-cv.dry*.60f-(inf.g*2-1)*.35f+macro*.4f+(n1.g*2-1)*.35f)*smoothstep(edge-1,edge+9,d);
     float ht=u.hgt*(.45f+.65f*r2)*(.45f+.95f*n1.r)*(.6f+.5f*tuft)*smoothstep(u.outer,u.outer*.72f,dc)*smoothstep(edge-.6f,edge+1.8f,d); y+=detail(p.x,p.y,d,edge); uint k=atomic_fetch_add_explicit(&args[1],1,memory_order_relaxed);
     if(k<cap){ B[k].p=float3(p.x,y,p.y); B[k].H=ht; B[k].wid=max(u.wid,dc*.00105f*(1.35f-.5f*r2)); B[k].r0=r0; B[k].r1=r1; B[k].tone=green; }

@@ -59,3 +59,13 @@ fragment float4 sprite_fs(SO v [[stage_in]], constant Frame&f [[buffer(0)]], dep
     if(v.misc.y>.5f){ float g=v.misc.y>1.5f?smoothstep(1.f,.0f,r):pow(1-r,2.6f); return float4(v.col.rgb*g*v.col.a*(v.misc.y>1.5f?step(0.f,dz):smoothstep(-.8f,.2f,dz)),0); }
     float n=Nz.sample(smpR,v.q*.21f+v.misc.w).r*.62f+Nz.sample(smpR,v.q*.55f+v.misc.w*1.7f).g*.38f, a=smoothstep(1.f,.25f,r+(n-.5f)*1.15f)*v.col.a*saturate(dz/.7f); return float4(v.col.rgb*(.72f+.56f*n)*a,a);
 }
+
+// ================= rain: seven thousand drops in a box that travels with the camera, each a thin line, lit by the lamps around it
+struct RainO { float4 pos [[position]]; float2 q; float3 c; float depth; };
+struct LampCell { ushort id[12]; };
+vertex RainO rain_vs(uint id [[vertex_id]], uint in [[instance_id]], constant Frame&f [[buffer(0)]], constant float4&cam [[buffer(1)]], const device Light*lamps [[buffer(2)]], const device LampCell*cells [[buffer(3)]]) {
+    int k=int(in); float near_=k%3==0?.42f:1, h4=h01(k,4); float3 B=float3(30,16,30)*near_, h=float3(h01(k,1),h01(k,2),h01(k,3)), v=float3(1.5f,-8.8f,.7f)*(.82f+.36f*h4), c=f.eye.xyz+f.fwd.xyz*B.z*.40f, p=h*B+v*fmod(f.eye.w,600.f); p=c+(fract((p-c)/B)-.5f)*B; float3 rel=v-cam.xyz, dl=rel*.0105f; float d=distance(p,f.eye.xyz), w=max(.0022f,d*.00052f); float2 q=float2((0x32>>id)&1,(0x2C>>id)&1)*2-1; float3 sd=normalize(cross(dl,p-f.eye.xyz)), x=p+dl*(q.y*.5f)+sd*(q.x*w);
+    float3 L=float3(.030f,.033f,.042f); int2 cl=int2((p.xz-f.map.xy)/16); if(all(cl>=0)&&all(cl<512)){ LampCell z=cells[cl.y*512+cl.x]; for(int i=0;i<12&&z.id[i]!=65535;i++){ Light l=lamps[z.id[i]]; float3 e=l.posR.xyz-p; float r2=dot(e,e),R2=l.posR.w*l.posR.w; if(r2<R2){ float a=1-r2/R2; L+=l.col.rgb*(a*a/(r2+1.5f)*.050f); } } }
+    float fade=smoothstep(.35f,1.3f,d)*cam.w*min(1.f,.0045f/w*.5f+.25f)*(cl.x>=0?1.f:0.f); return {f.viewProj*float4(x,1),q,min(L,float3(3))*fade*(.5f+.7f*h4),dot(x-f.eye.xyz,f.fwd.xyz)};
+}
+fragment float4 rain_fs(RainO v [[stage_in]], depth2d<float> Z [[texture(0)]]) { float z=Z.read(uint2(v.pos.xy)); if(z>0&&.1f/z<v.depth) discard_fragment(); return float4(v.c*(1-v.q.x*v.q.x)*(1-v.q.y*v.q.y),0); }

@@ -49,6 +49,7 @@ struct Frame {
     float4 sunSky;                 // where the sun is in the sky photo (the light itself comes from a little higher), amount of valley mist
     float4 fill;                   // strength of the light from the sky, colour left in the sky, colour left in its light
     float4 grade;                  // colour of the sky round the sun, brightness of the sky
+    float4 lampSh;                 // which still lamps cast shadows of the riders (night only)
     float4 roadc;                  // half width, length of the lap, biome, texture lod bias
 };
 struct Light { float4 posR; float4 col; float4 dir; };         // position + reach, colour, direction + cosine of the cone (-1 = all round)

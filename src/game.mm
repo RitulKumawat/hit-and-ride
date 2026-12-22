@@ -13,7 +13,7 @@ void Game::ask(int i,bool models){
     if(asked==i) return; asked=i; ready=false; prog=0; auto job=^{ if(models){ step="Building the bikes"; prog=.05f; R.loadModels(); } std::shared_ptr<Tune> song; std::thread band([&]{ song=std::make_shared<Tune>(tuneFor(trackList()[i].id,root+"/assets/cache")); }); auto w=R.build(trackList()[i],[&](float f,const char*s){ prog=.3f+f*.7f; step=s; }); step="Writing the music"; band.join(); sound.song(song); next=w; ready=true; };
     if(wait) job(); else dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),job); }
 void Game::start(){ save.load(root+"/save.txt"); if(wait) save.file="";      // the recorder never touches the player's own records
-    sound.musicOn=save.n.count("music")?save.n["music"]:1; if(!wait) sound.start(); looks.assign(1,{}); if(save.n.count("track")) pick=std::clamp(int(save.n["track"]),0,int(trackList().size())-1); for(size_t i=0;i<trackList().size();i++) R.ui.setPic(int(i),root+"/assets/cards/"+trackList()[i].id+".jpg"); ask(pick,true); }
+    sound.musicOn=save.n.count("music")?save.n["music"]:1; if(!wait) sound.start(); looks.assign(1,{}); if(save.n.count("track")) pick=std::clamp(int(save.n["track"]),0,int(trackList().size())-1); if(first>=0) pick=first; for(size_t i=0;i<trackList().size();i++) R.ui.setPic(int(i),root+"/assets/cards/"+trackList()[i].id+".jpg"); ask(pick,true); }
 void Game::go(std::function<void()> f){ if(wipe<0){ wipe=0; then=f; sound.play(Sound::WHOOSH,.8f); } }          // a wipe across the screen; f runs while everything is covered
 void Game::attract(){ page=HOME; pageT=0; race.start(R.w->trk,1); race.laps=0; Body&b=race.b[0]; b.gear=4; float s=R.w->trk.len*(.30f+.1f*(int(t)%5)); b.prog=s; race.place(b,s,0,35); cam=DRONE; rig={}; lastShot=-1; cut=true; }
 void Game::ride(){ page=RIDE; pageT=0; race.start(R.w->trk,1,5.6f); lapList.clear(); record=false; haveDelta=false; deltaT=toastT=0; auto&id=R.w->trk.def.id; best0=save.n.count("best_"+id)?save.n["best_"+id]:0; for(int k=0;k<2;k++) split[k]=0; cam=CHASE; rig={}; cut=true; save.n["track"]=pick; save.store(); sound.rewind(); }
@@ -36,7 +36,7 @@ void Game::update(float dt,const Keys&k){
     // the grid: a look at the bikes from the front and the side, then the usual place behind the rider
     int mode=cam; if(page==RIDE&&race.clock<-3.1f){ mode=race.clock<-4.3f?LOW:SIDE; if(mode!=lastShot){ rig.fresh=true; cut=true; } lastShot=mode; } else if(page==RIDE&&lastShot>=0){ rig.fresh=true; cut=true; lastShot=-1; }
     if(page==RESULT){ static const int plan[4]={ROADSIDE,DRONE,LOW,ROADSIDE}; int s=int(pageT/6); if(s!=lastShot){ lastShot=s; cam=plan[s%4]; rig.fresh=true; cut=true; } mode=cam; if(pageT>1&&!busy){ if(hit(K_ENTER,K_SPACE)) go([&]{ ride(); }); else if(hit(K_ESC)) go([&]{ attract(); }); } }
-    shot=cameraFor(race,0,mode,rig,dt,t); startLamps();
+    shot=cameraFor(race,0,mode,rig,dt,t); show.step(race,*R.w,dt,shot.eye,cut); startLamps(); glow.insert(glow.end(),show.spr.begin(),show.spr.end());
 }
 // what the race tells the player
 void Game::happened(const Event&e){
@@ -56,7 +56,7 @@ void Game::homePage(const Keys&k,float dt){
 void Game::draw(id<MTLTexture> out,id<MTLCommandBuffer> cb){
     UI&u=R.ui; u.begin(int(out.width),int(out.height)); if(page==LOADING||!R.w){ drawLoading(u); drawWipe(u); R.blank(out,cb); return; }
     if(page==HOME) drawHome(u); else { drawHud(u); if(page==PAUSED) drawPause(u); if(page==RESULT) drawResult(u); } if(toastT>0){ float a=std::min(1.f,toastT*3), w=u.width(toast,46,BLACK_I)+84; u.box(u.W/2-w/2,150,w,80,record&&toast.find("BEST")!=std::string::npos?O(.95f*a):K(.66f*a),7,0,0,-.18f); u.text(toast,u.W/2,206,46,W(a),BLACK_I,1); } drawWipe(u);
-    View v; v.race=&race; v.looks=&looks; v.sprites=&glow; v.lights=&lamps; v.cam=shot; v.t=t; v.cut=cut; v.black=page==HOME?dim:0; v.blur=page==PAUSED?.85f:0; cut=false; R.render(v,out,cb); }
+    View v; v.race=&race; v.looks=&looks; v.sprites=&glow; v.lights=&lamps; v.cam=shot; v.t=t; v.rain=show.rain; v.cut=cut; v.black=page==HOME?dim:0; v.blur=page==PAUSED?.85f:0; cut=false; R.render(v,out,cb); }
 static void title(UI&u,float x,float y,float s,float a=1){ u.text(GAME_NAME_1,x+4,y+5,s,rgb(0,.35f*a),BLACK_I); float w=u.text(GAME_NAME_1,x,y,s,W(a),BLACK_I,0,-1); u.text(GAME_NAME_2,x+w+s*.17f+4,y+5,s,rgb(0,.35f*a),BLACK_I); u.text(GAME_NAME_2,x+w+s*.17f,y,s,O(a),BLACK_I,0,-1); }
 void Game::drawLoading(UI&u){ float cx=u.W/2, w=u.width(GAME_NAME_1,170,BLACK_I,-1)+u.width(GAME_NAME_2,170,BLACK_I,-1)+29; title(u,cx-w/2,520,170); float p=prog; u.box(cx-w/2,575,w,8,W(.16f),4); if(p>.01f) u.box(cx-w/2,575,w*p,8,O(),4); u.text(step.load(),cx-w/2,628,30,W(.65f),SEMI,0,1); }
 static void trackLine(UI&u,int i,float cx,float cy,float r,float4 c,float w,float mark=-1){ auto&s=shapeOf(i); std::vector<float2> p; for(auto&q:s.p) p.push_back(simd_make_float2(cx+q.x*r,cy-q.y*r)); u.line(p,w+7,rgb(0,.35f),true); u.line(p,w,c,true); float2 a=p[0],b=p[1],d=simd_normalize(b-a),n=simd_make_float2(-d.y,d.x); u.line({a-n*13,a+n*13},6,W()); if(mark>=0){ float2 m=p[int(mark*p.size())%p.size()]; u.box(m.x-11,m.y-11,22,22,O(),11); u.box(m.x-11,m.y-11,22,22,W(),11,0,3); } }
