@@ -1,4 +1,4 @@
-constexpr sampler smpR(filter::linear,mip_filter::linear,address::repeat,max_anisotropy(8));
+constexpr sampler smpR(filter::linear,mip_filter::linear,address::repeat,max_anisotropy(12));
 constexpr sampler smpC(filter::linear,mip_filter::linear,address::clamp_to_edge);
 constexpr sampler smpSky(filter::linear,mip_filter::linear,s_address::repeat,t_address::clamp_to_edge);
 constexpr sampler smpSh(filter::linear,address::clamp_to_edge,compare_func::greater_equal);
@@ -43,8 +43,8 @@ struct Mat { float3 a; float3 n; float ao, r; };
 static Mat layer(texture2d<float> d,texture2d<float> n,texture2d<float> m,float2 uv){ float3 x=m.sample(smpR,uv).rgb; return {d.sample(smpR,uv).rgb,nmap(n.sample(smpR,uv).rgb),x.r,x.g}; }
 static Mat mixm(Mat a,Mat b,float t){ return {mix(a.a,b.a,t),mix(a.n,b.n,t),mix(a.ao,b.ao,t),mix(a.r,b.r,t)}; }
 fragment GB terrain_fs(VO v [[stage_in]], constant Frame&f [[buffer(0)]], array<texture2d<float>,12> T [[texture(0)]]) {
-    float3 w=v.w; float dist=distance(w,f.eye.xyz), d=road_d(w.x,w.z), a=fabs(d); int oct=clamp(int(9-log2(max(dist,1.f)/14)),3,9);
-    float e=max(.12f,dist*.0022f), h0=terrain(w.x,w.z,oct); float3 N=normalize(float3(h0-terrain(w.x+e,w.z,oct),e,h0-terrain(w.x,w.z+e,oct)));
+    float3 w=v.w; float dist=distance(w,f.eye.xyz), d=road_d(w.x,w.z), a=fabs(d); int oct=clamp(int(9-log2(max(dist,1.f)/110)),4,9);
+    float e=max(.12f,dist*.0011f), h0=terrain(w.x,w.z,oct); float3 N=normalize(float3(h0-terrain(w.x+e,w.z,oct),e,h0-terrain(w.x,w.z+e,oct)));
     float macro=fbm(w.x*.021f,w.z*.021f,3), med=fbm(w.x*.19f+4,w.z*.19f,3); GB o;
     float2 p=w.xz; if(N.y<.72f){ float3 k=fabs(N); p=k.x>k.z?w.zy:w.xy; }
     // grass, earth, rock; two scales of each so the pattern doesn't repeat
@@ -180,8 +180,9 @@ kernel void bloom_down(texture2d<float> s [[texture(0)]], texture2d<float,access
 kernel void bloom_up(texture2d<float> s [[texture(0)]], texture2d<float> cur [[texture(1)]], texture2d<float,access::write> o [[texture(2)]], uint2 g [[thread_position_in_grid]]) { float2 r=1/float2(o.get_width(),o.get_height()), uv=(float2(g)+.5)*r; float3 c=0; for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++) c+=s.sample(smpC,uv+float2(x,y)*r*1.6).rgb*(2-abs(x))*(2-abs(y))/16.f; o.write(float4(cur.read(g).rgb*.45f+c*.62f,1),g); }
 static float3 aces(float3 c){ const float3x3 A=float3x3(float3(.59719,.07600,.02840),float3(.35458,.90834,.13383),float3(.04823,.01566,.83777)), B=float3x3(float3(1.60475,-.10208,-.00327),float3(-.53108,1.10813,-.07276),float3(-.07367,-.00605,1.07602)); c=A*c; c=(c*(c+.0245786f)-.000090537f)/(c*(.983729f*c+.4329510f)+.238081f); return saturate(B*c); }
 fragment float4 post_fs(FS v [[stage_in]], constant Frame&f [[buffer(0)]], texture2d<float> C [[texture(0)]], texture2d<float> M [[texture(1)]], texture2d<float> Bl [[texture(2)]]) {
-    float2 uv=v.uv, sz=f.res.xy; float nz=ign(v.pos.xy,f.jitter.z); float2 vel=M.sample(smpC,uv).xy*.5f; float len=length(vel*sz); if(len>60) vel*=60/len; len=min(len,60.f);
-    float3 c=C.sample(smpC,uv).rgb; float W=1; if(len>.8f){ int n=int(clamp(len*.5f,6.f,18.f)); for(int i=0;i<n;i++){ float t=(i+.25f+.5f*nz)/n-.5f; float2 q=uv+vel*t; float w=saturate(length(M.sample(smpC,q).xy*sz)*.5f/len*1.25f-.12f); c+=C.sample(smpC,q).rgb*w; W+=w; } } c/=W;
-    c=mix(c,Bl.sample(smpC,uv).rgb,.075f); float2 q=uv-.5; c*=1-.55f*dot(q,q)*1.25f; c=aces(c*1.08f); c=mix(float3(dot(c,float3(.2126,.7152,.0722))),c,1.06f);
+    float2 uv=v.uv, sz=f.res.xy; float nz=ign(v.pos.xy,f.jitter.z); float2 vel=M.sample(smpC,uv).xy*.16f; float len=length(vel*sz), cap=sz.y*.014f; if(len>cap) vel*=cap/len; len=min(len,cap);
+    float3 c=C.sample(smpC,uv).rgb; float W=1; if(len>.8f){ int n=int(clamp(len*.5f,6.f,18.f)); for(int i=0;i<n;i++){ float t=(i+.25f+.5f*nz)/n-.5f; float2 q=uv+vel*t; float w=saturate(length(M.sample(smpC,q).xy*sz)*.16f/len*1.25f-.12f); c+=C.sample(smpC,q).rgb*w; W+=w; } } c/=W;
+    { float2 px=1/sz; float3 a=C.sample(smpC,uv+float2(0,-px.y)).rgb,b=C.sample(smpC,uv+float2(0,px.y)).rgb,l=C.sample(smpC,uv+float2(-px.x,0)).rgb,r=C.sample(smpC,uv+float2(px.x,0)).rgb; auto t=[](float3 x){ return x/(1+max3(x.r,x.g,x.b)); }; float3 A=t(a),B=t(b),L=t(l),Q=t(r),E=t(c); float3 mn=min(min(min(A,B),min(L,Q)),E), mx=max(max(max(A,B),max(L,Q)),E); float3 amt=sqrt(saturate(min(mn,1-mx)/max(mx,1e-4f))); float k=-.19f*saturate(1.2f-len*.1f); float g=amt.g*k; E=saturate((E+(A+B+L+Q)*g)/(1+4*g)); c=E/max(1-max3(E.r,E.g,E.b),1e-3f); }
+    c=mix(c,Bl.sample(smpC,uv).rgb,.055f); float2 q=uv-.5; c*=1-.55f*dot(q,q)*1.25f; c=aces(c*1.08f); c=mix(float3(dot(c,float3(.2126,.7152,.0722))),c,1.06f);
     float gr=h01(int(v.pos.x)+int(f.jitter.z)*37,int(v.pos.y)+int(f.jitter.z)*91)-.5f; c=sqrt(c); c=max(c+gr*.014f,0.f); return float4(c*c,1);
 }
