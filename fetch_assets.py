@@ -19,7 +19,7 @@ def files(n): return json.loads(raw('https://api.polyhaven.com/files/'+n))
 jobs=[]
 with cf.ThreadPoolExecutor(12) as ex:
     N=SKY+TEX+list(MOD); F=dict(zip(N,ex.map(files,N)))
-    for n in SKY: jobs.append((F[n]['hdri']['4k']['hdr']['url'],f'{G}/assets/sky/{n}.hdr'))
+    for n in SKY: jobs.append((F[n]['hdri']['8k']['hdr']['url'],f'{G}/assets/sky/{n}.hdr'))
     for n in TEX:
         for k,s in (('Diffuse','diff'),('nor_gl','nor'),('arm','arm')): jobs.append((F[n][k]['2k']['jpg']['url'],f'{G}/assets/tex/{n}/{s}.jpg'))
     for n,res in MOD.items():
@@ -30,5 +30,6 @@ with cf.ThreadPoolExecutor(12) as ex:
     for n,u in OBJ.items():
         if u in P: jobs.append((f'https://huggingface.co/datasets/allenai/objaverse/resolve/main/{P[u]}',f'{G}/assets/models/{n}/{n}.glb'))
     for f in FONT: jobs.append((f'https://raw.githubusercontent.com/google/fonts/main/ofl/barlowcondensed/BarlowCondensed-{f}.ttf',f'{G}/assets/fonts/BarlowCondensed-{f}.ttf'))
+    for d,f in (('bungee','Bungee'),('monoton','Monoton'),('pacifico','Pacifico')): jobs.append((f'https://raw.githubusercontent.com/google/fonts/main/ofl/{d}/{f}-Regular.ttf',f'{G}/assets/fonts/{f}-Regular.ttf'))
     for u,p in LIB: jobs.append((f'https://raw.githubusercontent.com/{u}',f'{G}/third_party/{p}'))
     print(sum(ex.map(save,jobs))/1e6,'MB in',len(jobs),'files')

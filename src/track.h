@@ -34,7 +34,8 @@ struct Track {
     float val(const std::vector<float>&v,float s) const { float f=wrapS(s)/ds; int i=int(f); return lerpf(v[wrap(i)],v[wrap(i+1)],f-i); }
     float3 at(float s,float d) const;                    // a point beside the road, on the tarmac plane
     float dir(int i) const { return atan2f(t[wrap(i)].x,t[wrap(i)].y); }
-    bool roofed(float s) const { return def.biome==CITY&&s>len*.805f&&s<len*.925f; }      // under the elevated railway no rain falls
+    struct Site { float3 p; float yaw, s, r; int kind, side, seed; }; std::vector<Site> sites;      // arch 0, diner 1, chalet 2; r = ground kept free of plants
+    float roof0=0, roof1=0; int roofSide=1; bool roofed(float s) const { return s>roof0&&s<roof1; }      // a stretch with a roof: the elevated railway in the city, the avalanche gallery in the mountains
     float bar() const { return def.half+(def.biome==CITY?.95f:.75f); }          // where the barrier stands
 private:
     std::vector<float> nearD, nearS; void nearGrid(); float2 near(float x,float z) const;      // rough distance to the road and how far round the lap, before the land exists

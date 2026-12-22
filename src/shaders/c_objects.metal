@@ -35,14 +35,23 @@ static void leathers(float3 p,constant Obj&ob,thread float3&c,thread float3&N,th
     auto W=[&](float3 z){ return vnoise(z.x+z.z*1.3f,z.y+z.z*.3f)+.42f*vnoise(z.x*2.1f-z.z*2,z.y*2.3f+5); }; float w0=W(q); float3 g=float3(W(q+float3(e,0,0))-w0,W(q+float3(0,e,0))-w0,W(q+float3(0,0,e))-w0)/e; if(arm) g=g.yxz; N=normalize(N-.115f*fold*soft*g);
     c*=1-.75f*saturate(h); rough=mix(rough,.7f,saturate(h)); float gr=vnoise(p.x*7+p.z*5,p.y*7+p.z*3); rough+=.13f*(gr-.5f); c*=.93f+.14f*vnoise(p.x*.35f+p.z*.2f,p.y*.35f);
 }
+// weather leaves its marks on everything that stands outside: blotches, rain streaks down walls, dirt near the ground, lines of the wooden forms on concrete
+static void worn(float3 w,float3 n0,float metal,thread float3&c,thread float3&N,thread float&rough) {
+    float3 a=fabs(n0); bool flat_=a.y>.7f; float2 p=flat_?w.xz:a.x>a.z?float2(w.z,w.y):float2(w.x,w.y); float px=max(fwidth(p.x)+fwidth(p.y),1e-4f), k=(1-metal*.75f)*smoothstep(.12f,.55f,rough);
+    float big=vnoise(p.x*.33f+17,p.y*.21f)*.6f+vnoise(p.x*.9f+3,p.y*.7f)*.4f, mid=vnoise(p.x*3.1f+9,p.y*2.3f), run=flat_?.5f:vnoise(p.x*4.6f,p.y*.22f+7)*.65f+vnoise(p.x*13.f,p.y*.5f)*.35f, fine=mix(.5f,vnoise(p.x*61,p.y*57),smoothstep(.009f,.003f,px)); float t=.62f*(big-.5f)+.28f*(mid-.5f)+.62f*(run-.5f)*(flat_?0:1)+.20f*(fine-.5f);
+    c*=1+k*t*1.15f; c=mix(c,c*float3(.80f,.70f,.56f),k*smoothstep(.60f,.86f,run)*.55f); rough=clamp(rough+k*(mid-.5f)*.22f,.05f,1.f);
+    if(rough>.72f&&!flat_&&lum(c)>.14f){ float2 f=fabs(fract(float2(p.x/4.8f,p.y/1.22f))-.5f)*float2(4.8f,1.22f); float d=min(2.4f-f.x,.61f-f.y); c*=1-.34f*k*smoothstep(.022f+px,.004f,d)*smoothstep(.09f,.02f,px); }
+    if(px<.02f&&rough>.5f){ float e=.012f; float3 t1=normalize(cross(n0,a.y<.9f?float3(0,1,0):float3(1,0,0))),t2=cross(n0,t1); float h0=vnoise(p.x*34,p.y*34),h1=vnoise((p.x+e)*34,p.y*34),h2=vnoise(p.x*34,(p.y+e)*34); N=normalize(N-(t1*(h1-h0)+t2*(h2-h0))*.28f*k*smoothstep(.02f,.004f,px)); }
+}
 fragment GB mesh_fs(VO v [[stage_in]], bool front [[front_facing]], constant Frame&f [[buffer(0)]], constant Obj&ob [[buffer(1)]], texture2d<float> B [[texture(0)]], texture2d<float> Nt [[texture(1)]], texture2d<float> M [[texture(2)]]) {
     float3 V=normalize(f.eye.xyz-v.w), N=normalize(v.n); if(dot(N,V)<-.15f) N=-N; float3 c=v.col.rgb; float metal=v.mr.x, rough=v.mr.y, coat=v.mr.z, ao=1, trans=0, type=0, lb=f.roadc.w;
     if(ob.tex&1){ float4 s=B.sample(smpR,v.uv,bias(ob.kind==2?lb-.7f:lb)); if(ob.kind==2){ trans=.6f; } if(LEAFY&&s.a<(ob.kind==2?.35f:.5f)) discard_fragment(); c*=s.rgb; }
     if(ob.tex&4){ float3 m=M.sample(smpR,v.uv,bias(lb)).rgb; ao=ob.kind==3?1:m.r; rough=m.g; metal=m.b; }
     if(ob.tex&2) N=tipped(N,v.w,v.uv,Nt.sample(smpR,v.uv,bias(lb)).rgb*2-1);
     if(ob.kind==1) leathers(v.b,ob,c,N,rough,coat);
+    if(ob.kind==6&&v.mr.w<.5f) worn(v.w,normalize(v.n),metal,c,N,rough);
     if(ob.kind==3){ float l=lum(c); c=mix(c,ob.tint.rgb*(.35f+l*3),smoothstep(.02f,.06f,l)*.0f); }
-    if(v.mr.w>.99f&&ob.kind==0){ type=1; coat=v.mr.z; if(c.r>c.g*6){ float st=smoothstep(.25f,.5f,fabs(fract(v.b.y*70)-.5f)*2); coat*=(.35f+1.5f*ob.tint2.x)*(.45f+.55f*st); } }                          // a lamp: its brightness travels in the coat channel
+    if(v.mr.w>.99f&&(ob.kind==0||ob.kind==6)){ type=1; coat=v.mr.z; if(c.r>c.g*6){ float st=smoothstep(.25f,.5f,fabs(fract(v.b.y*70)-.5f)*2); coat*=(.35f+1.5f*ob.tint2.x)*(.45f+.55f*st); } }                          // a lamp: its brightness travels in the coat channel
     // very small shiny details would sparkle: soften them when they are smaller than a pixel
     float3 dn=fwidth(N); rough=sqrt(saturate(rough*rough+min(dot(dn,dn)*.25f,.12f)));
     return {float4(sqrt(saturate(c)),ao),float4(N,clamp(rough,.045f,1.f)),float4(metal,coat,trans,type),motion(v.w,v.pw,f)};

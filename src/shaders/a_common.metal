@@ -27,7 +27,7 @@ vertex FS full_vs(uint id [[vertex_id]]) { float2 q=float2((id<<1)&2,id&2); retu
 // ================= light from the sky, worked out once from the sky photo
 kernel void env_base(texture2d<float> sky [[texture(0)]], texture2d<float,access::write> o [[texture(1)]], constant float4&gr [[buffer(0)]], constant float4&glow [[buffer(1)]], uint2 g [[thread_position_in_grid]]) {
     float2 uv=(float2(g)+.5)/float2(o.get_width(),o.get_height()); float3 d=uvDir(uv);
-    o.write(float4(mix(gr.rgb,min(sky.sample(smpSky,uv,level(2)).rgb*gr.w,9.f)+glow.rgb*exp(-max(d.y,0.f)*4.5f),smoothstep(-.03f,.03f,d.y)),1),g);
+    o.write(float4(mix(gr.rgb,min(sky.sample(smpSky,float2(uv.x,uv.y/SKYCUT),level(3)).rgb*gr.w,9.f)+glow.rgb*exp(-max(d.y,0.f)*4.5f),smoothstep(-.03f,.03f,d.y)),1),g);
 }
 static float2 hammersley(uint i,uint n){ return float2(float(i)/n,reverse_bits(i)*2.3283064365386963e-10f); }
 kernel void env_filter(texture2d<float> src [[texture(0)]], texture2d<float,access::write> o [[texture(1)]], constant float&rough [[buffer(0)]], uint2 g [[thread_position_in_grid]]) {

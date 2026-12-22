@@ -61,7 +61,7 @@ static void title(UI&u,float x,float y,float s,float a=1){ u.text(GAME_NAME_1,x+
 void Game::drawLoading(UI&u){ float cx=u.W/2, w=u.width(GAME_NAME_1,170,BLACK_I,-1)+u.width(GAME_NAME_2,170,BLACK_I,-1)+29; title(u,cx-w/2,520,170); float p=prog; u.box(cx-w/2,575,w,8,W(.16f),4); if(p>.01f) u.box(cx-w/2,575,w*p,8,O(),4); u.text(step.load(),cx-w/2,628,30,W(.65f),SEMI,0,1); }
 static void trackLine(UI&u,int i,float cx,float cy,float r,float4 c,float w,float mark=-1){ auto&s=shapeOf(i); std::vector<float2> p; for(auto&q:s.p) p.push_back(simd_make_float2(cx+q.x*r,cy-q.y*r)); u.line(p,w+7,rgb(0,.35f),true); u.line(p,w,c,true); float2 a=p[0],b=p[1],d=simd_normalize(b-a),n=simd_make_float2(-d.y,d.x); u.line({a-n*13,a+n*13},6,W()); if(mark>=0){ float2 m=p[int(mark*p.size())%p.size()]; u.box(m.x-11,m.y-11,22,22,O(),11); u.box(m.x-11,m.y-11,22,22,W(),11,0,3); } }
 void Game::drawHome(UI&u){
-    float in=smooth01(pageT/.6f), sl=(1-in)*-60; u.fade(0,0,u.W*.62f,u.H,K(.78f*in),K(0)); u.fade(0,u.H*.52f,u.W,u.H*.48f,K(0),K(.86f*in),true);
+    float in=smooth01(pageT/.6f), sl=(1-in)*-60; u.fade(0,0,u.W*.66f,u.H,K(.93f*in),K(0)); u.fade(0,u.H*.46f,u.W,u.H*.54f,K(0),K(.93f*in),true);
     title(u,92+sl,196,150,in); u.box(96+sl,226,64,9,O(in),0,0,0,-.35f); u.text("CHOOSE YOUR ROAD",176+sl,238,34,W(.85f*in),BOLD_I,0,3);
     auto&L=trackList(); auto&d=L[pick]; auto&s=shapeOf(pick); float tx=96+sl, ty=u.H-560;
     u.text(d.place,tx,ty,32,O(in),BOLD_I,0,1.5f); u.text(d.name,tx-3,ty+84,92,W(in),BLACK_I); u.text(d.line,tx,ty+130,30,W(.82f*in),MEDIUM);

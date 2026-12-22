@@ -18,5 +18,6 @@ inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t)
     if(mode==DRONE){ float a=b.yaw+2.65f+sinf(t*.17f)*.75f, r=9.5f+1.5f*sinf(t*.23f); m.yaw=m.fresh?a:remainderf(m.yaw+remainderf(a-m.yaw,6.2831853f)*k(1.6f),6.2831853f); float3 want=v3(sinf(m.yaw)*r,2.0f+.9f*sinf(t*.19f+1),cosf(m.yaw)*r); m.off=m.fresh?want:m.off+(want-m.off)*k(3); c.eye=pos+m.off; c.at=pos+f*3.5f+v3(0,.9f,0); c.fov=50; }
     if(mode==LOW){ float3 want=f*6.2f+rt*1.9f+v3(0,.42f,0); m.off=m.fresh?want:m.off+(want-m.off)*k(5); c.eye=pos+m.off; c.at=pos+v3(0,.95f,0)-rt*.3f; c.fov=40; }
     if(mode!=ROADSIDE){ float gh=std::max(T.map(c.eye.x,c.eye.z),T.roadDist(c.eye.x,c.eye.z)<T.def.half+3?T.ground(c.eye.x,c.eye.z):-99.f)+.40f; if(c.eye.y<gh) c.eye.y=gh; }
+    if(T.def.biome==CITY){ auto q=T.project(c.eye.x,c.eye.z,b.hint); float lim=T.def.half+VERGE+3.4f; if(fabsf(q.d)>lim){ float3 a=T.at(q.s,q.d>0?lim:-lim); c.eye.x=a.x; c.eye.z=a.z; } }      // never inside a house
     m.fresh=false; return c;
 }

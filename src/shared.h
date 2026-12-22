@@ -16,6 +16,7 @@ struct pf3{ float x,y,z; }; struct pf2{ float x,y; }; struct u8x4{ uint8_t x,y,z
 #endif
 
 // ---- noise that gives identical results on CPU and GPU
+#define SKYCUT .5625f          // the part of a sky picture that is kept, from straight up to ten degrees below the horizon
 FN float h01(int x,int y){ uint32_t h=uint32_t(x)*374761393u+uint32_t(y)*668265263u; h=(h^(h>>13))*1274126177u; h^=h>>16; return float(h&0xffffffu)/16777216.0f; }
 FN float sstep(float a,float b,float x){ float t=(x-a)/(b-a); t=t<0?0.0f:(t>1?1.0f:t); return t*t*(3-2*t); }
 FN float lerpf(float a,float b,float t){ return a+(b-a)*t; }
@@ -50,6 +51,7 @@ struct Frame {
     float4 fill;                   // strength of the light from the sky, colour left in the sky, colour left in its light
     float4 grade;                  // colour of the sky round the sun, brightness of the sky
     float4 lampSh;                 // which still lamps cast shadows of the riders (night only)
+    float4 roof;                   // the covered stretch of the road: from, to (metres), brightness of the sky under it
     float4 roadc;                  // half width, length of the lap, biome, texture lod bias
 };
 struct Light { float4 posR; float4 col; float4 dir; };         // position + reach, colour, direction + cosine of the cone (-1 = all round)

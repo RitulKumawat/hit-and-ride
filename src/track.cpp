@@ -14,11 +14,11 @@ const std::vector<TrackDef>& trackList(){
         {"coast","LIGHTHOUSE LOOP","Coast road, sunset","Sea on one side, a wall of hills on the other.",COAST,2,11,5.6f,
          "kloppenheim_06_puresky",3.93f,9.5f,{10.2f,5.9f,2.6f},1.12f,1.15f,.62f,0,{1.20f,.80f,.46f,.44f},1,1.35f,.74f,.80f,1,{"asphalt_02","withered_grass","rocky_trail","rock_face_03"}},
         {"desert","RED MESA","Canyon road, midday","Long straights, blind bends, warm rock.",DESERT,2,23,5.8f,
-         "kloofendal_48d_partly_cloudy_puresky",2.30f,38,{9.8f,8.8f,7.2f},.92f,.80f,.06f,0,{1,1,1,.92f},.12f,1.15f,.92f,.85f,1.35f,{"asphalt_02","red_sand","cracked_red_ground","cliff_side"}},
+         "kloofendal_48d_partly_cloudy_puresky",2.30f,38,{9.8f,8.8f,7.2f},.92f,.95f,.06f,0,{1,1,1,1.18f},.12f,1.15f,.80f,.85f,1.35f,{"asphalt_02","red_sand","cracked_red_ground","cliff_side"}},
         {"alpine","GLACIER PASS","Mountain pass, morning","Round the lake, up the hairpins, over the snow.",ALPINE,2,5,5.0f,
-         "table_mountain_1_puresky",.90f,24,{9.6f,8.4f,6.9f},.98f,1.0f,.30f,0,{1.03f,1,.96f,2.5f},.80f,1.20f,1,.80f,2.7f,{"asphalt_02","forrest_ground_01","forest_ground_04","rock_08"}},
+         "table_mountain_1_puresky",3.95f,24,{9.6f,8.4f,6.9f},.98f,1.0f,.30f,0,{1.03f,1,.96f,2.5f},.80f,1.20f,1,.80f,2.7f,{"asphalt_02","forrest_ground_01","forest_ground_04","rock_08"}},
         {"city","NEON HARBOUR","City streets, night","Wet asphalt, neon light and no room for mistakes.",CITY,2,8,6.2f,
-         "qwantani_moon_noon_puresky",.6f,30,{.30f,.36f,.50f},1.35f,2.6f,1.0f,1,{1,1,1,.20f},.30f,1.0f,1,.85f,.20f,{"asphalt_02","concrete_pavement","concrete_floor_worn_001","rock_08"}},
+         "qwantani_moon_noon_puresky",.6f,30,{.30f,.36f,.50f},1.55f,2.6f,1.0f,1,{1,1,1,.20f},.30f,1.0f,1,.85f,.20f,{"asphalt_02","concrete_pavement","concrete_floor_worn_001","rock_08"}},
     };
     return L;
 }
@@ -162,6 +162,12 @@ void Track::build(const TrackDef&d,const std::string&cache,std::function<void(fl
     rail.assign(n,0); const float LIM[4][4]={{2.3f,5.6f,0,115},{3.2f,8,1.0f,80},{1.6f,4.4f,.4f,90},{0,0,0,100}}; const float*lim=LIM[d.biome];
     for(int i=0;i<n;i++) for(int s=0;s<2;s++){ float sg=s?1:-1; float2 r=rightOf(t[i])*sg, a=p[i]+r*(F+7),b=p[i]+r*(F+17); float d1=y[i]-map(a.x,a.y), d2=y[i]-map(b.x,b.y); bool bend=curv[i]*sg<-1/lim[3]; if(d.biome==CITY||d1>lim[0]||d2>lim[1]||(bend&&d2>lim[2])) rail[i]|=1<<s; }   // only where a fall would hurt
     for(int s=0;s<2;s++){ uint8_t bit=1<<s; auto has=[&](int i){ return (rail[wrap(i)]&bit)!=0; }; auto runs=[&](bool from,int gap){ for(int i=0;i<n;i++) if(has(i)==from&&has(i+1)!=from){ int k=1; while(k<gap&&has(i+k)!=from) k++; if(k<gap) for(int q=1;q<k;q++){ if(from) rail[wrap(i+q)]|=bit; else rail[wrap(i+q)]&=~bit; } } }; runs(true,36); runs(false,30); }
+    roof0=roof1=0; if(def.biome==CITY){ roof0=len*.805f; roof1=len*.925f; }
+    if(def.biome==ALPINE){ const int L=132; float best=-1e9f; for(int i=300;i<n-L-60;i+=6) for(int s=-1;s<=1;s+=2){ float up=1e9f,cv=0; for(int j=0;j<=L;j+=12){ float3 a=at((i+j)*ds,s*34.f), b=at((i+j)*ds,-s*34.f); up=std::min(up,map(a.x,a.z)-std::max(y[i+j],map(b.x,b.z))); cv=std::max(cv,fabsf(curv[i+j])); } float2 op=rightOf(t[wrap(i+L/2)])*float(-s); float sunny=op.x*sinf(def.sunAz)+op.y*cosf(def.sunAz); float sc=std::min(up,14.f)+.10f*y[i]-(cv>1/70.f?30:0)+(sunny>.35f?9:sunny*8)-(up<4?60:0); if(sc>best){ best=sc; roof0=i*ds; roof1=(i+L)*ds; roofSide=s; } } }
+    sites.clear(); const float out=def.half+VERGE;
+    if(def.biome==DESERT){ float best=-1e9f; int arch=0; for(int i=300;i<n-200;i+=10){ float cv=0; for(int q=-60;q<=60;q+=10) cv=std::max(cv,fabsf(curv[wrap(i+q)])); if(cv>1/350.f) continue; float3 a=at(i,22),b=at(i,-22); float h=std::min(map(a.x,a.z),map(b.x,b.z))-y[i]; if(h>best){ best=h; arch=i; } } float3 p=at(arch*ds,0); p.y=y[arch]; sites.push_back({p,dir(arch),arch*ds,0,0,1,def.seed});
+        best=1e9f; int di=0,sd=1; for(int i=400;i<n-300;i+=20) for(int s=-1;s<=1;s+=2){ if(abs(i-arch)<500) continue; float worst=0; for(int f=-30;f<=30;f+=10)for(int r=8;r<=34;r+=6){ float3 q=at((i+f)*ds,s*(out+r)); worst=std::max(worst,fabsf(map(q.x,q.z)-y[wrap(i+f)]+.6f)); } if(s<0) worst+=2; if(worst<best){ best=worst; di=i; sd=s; } } p=at(di*ds,sd*(out+17)); p.y=map(p.x,p.z); sites.push_back({p,dir(di),di*ds,24,1,sd,0}); }
+    if(def.biome==ALPINE) for(int k=0,made=0;k<900&&made<14;k++){ float s=h01(k,71)*len, sd=h01(k,72)<.5f?-1:1, d=out+13+h01(k,73)*22; float3 p=at(s,sd*d); float h=map(p.x,p.z), sl=hypotf(map(p.x+6,p.z)-map(p.x-6,p.z),map(p.x,p.z+6)-map(p.x,p.z-6))/12; if(h<3||sl>.17f||roadDist(p.x,p.z)<def.half+13||h>150||fabsf(h-y[wrap(int(s))])>5||(s>roof0-60&&s<roof1+60)) continue; bool near=false; for(auto&o:sites) near|=hypotf(o.p.x-p.x,o.p.z-p.z)<34; if(near) continue; p.y=h; sites.push_back({p,dir(int(s))+(sd>0?1.57f:-1.57f)+(h01(k,74)-.5f)*.5f,s,8.5f,2,int(sd),k}); made++; }
     float T=0; for(int i=0;i<n;i++) T+=ds/std::min(vmax[i],66.f); float k=0; for(float c:curv) k=std::max(k,fabsf(c));
     say(1,"Ready"); printf("%s: %.2f km, climbs %.0f to %.0f m, tightest bend %.0f m, fast lap about %.0f s, barriers %.0f%%\n",d.name.c_str(),len/1000,*std::min_element(y.begin(),y.end()),*std::max_element(y.begin(),y.end()),1/k,T,100.f*std::count_if(rail.begin(),rail.end(),[](uint8_t r){return r;})/n);
 }

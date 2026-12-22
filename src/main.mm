@@ -79,5 +79,5 @@ static Keys keys;
 @end
 int main(int argc,char**argv){ @autoreleasepool{
     root=[[[NSProcessInfo processInfo].arguments[0] stringByResolvingSymlinksInPath] stringByDeletingLastPathComponent].UTF8String; if(root.empty())root=".";
-    for(int i=1;i<argc;i++){ std::string a=argv[i]; if(a=="--clip"||a=="--shot") return offline(argc,argv); }
+    for(int i=1;i<argc;i++){ std::string a=argv[i]; if(!strncmp(argv[i],"--",2)) return offline(argc,argv); }      // any option means: film or measure, no window
     [NSApplication sharedApplication]; [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular]; App*a=[App new]; [NSApp setDelegate:a]; [NSApp run]; } }
