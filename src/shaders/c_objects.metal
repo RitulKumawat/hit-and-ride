@@ -14,7 +14,7 @@ vertex ShO mesh_sh(uint id [[vertex_id]], constant float4x4&m [[buffer(0)]], con
 static float3 turn(float3 p,Inst i){ float c=cos(i.rot.x),s=sin(i.rot.x); return float3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c); }
 static float3 placed(Vtx v,Inst i,constant Obj&ob,float t){ float3 p=turn(float3(v.p)*i.posScale.w,i)+i.posScale.xyz; if(ob.kind==2){ float h=max(0.f,float(v.p.y))*i.posScale.w; p.xz+=float2(.8,.35)*(sin(t*2.1f+i.posScale.x+p.y*1.4f)*.016f+sin(t*5.3f+p.x*3+p.z*2)*.004f)*h; } return p; }
 vertex VO inst_vs(uint id [[vertex_id]], uint in [[instance_id]], constant Frame&f [[buffer(0)]], constant Obj&ob [[buffer(1)]], const device Vtx*V [[buffer(2)]], const device Inst*I [[buffer(3)]]) {
-    Vtx v=V[id]; Inst i=I[in]; float3 p=placed(v,i,ob,f.eye.w); float4 c=vcol(v,ob); c.rgb*=.72f+.56f*i.rot.w; return {f.viewProj*float4(p,1),p,p,normalize(turn(float3(v.n),i)),float3(v.p),v.uv,c,float4(v.mr)/255};
+    Vtx v=V[id]; Inst i=I[in]; float3 p=placed(v,i,ob,f.eye.w); float4 c=vcol(v,ob); c.rgb*=(.72f+.56f*i.rot.w)*(ob.kind==0?ob.tint.rgb:float3(1)); return {f.viewProj*float4(p,1),p,p,normalize(turn(float3(v.n),i)),float3(v.p),v.uv,c,float4(v.mr)/255};
 }
 vertex ShO inst_sh(uint id [[vertex_id]], uint in [[instance_id]], constant float4x4&m [[buffer(0)]], constant Obj&ob [[buffer(1)]], const device Vtx*V [[buffer(2)]], const device Inst*I [[buffer(3)]], constant float&t [[buffer(4)]]) { Vtx v=V[id]; return {m*float4(placed(v,I[in],ob,t),1),v.uv}; }
 fragment void sh_fs(ShO v [[stage_in]], texture2d<float> B [[texture(0)]]) { if(B.sample(smpR,v.uv,bias(-1.f)).a<.35f) discard_fragment(); }
