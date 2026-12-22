@@ -11,4 +11,4 @@ for s in src/*.mm src/*.cpp third_party/*.cpp; do
   fi
 done
 for p in "${pids[@]}"; do wait $p || fail=1; done; [ $fail = 1 ] && { echo "build stopped"; exit 1; }
-clang++ build/*.o -framework Cocoa -framework Metal -framework MetalFX -framework QuartzCore -framework CoreText -framework AVFoundation -o rash
+clang++ build/*.o -framework Cocoa -framework Metal -framework MetalFX -framework QuartzCore -framework CoreText -framework AVFoundation -lcompression -o rash

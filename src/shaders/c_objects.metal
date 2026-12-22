@@ -44,6 +44,7 @@ static void worn(float3 w,float3 n0,float metal,thread float3&c,thread float3&N,
     if(px<.02f&&rough>.5f){ float e=.012f; float3 t1=normalize(cross(n0,a.y<.9f?float3(0,1,0):float3(1,0,0))),t2=cross(n0,t1); float h0=vnoise(p.x*34,p.y*34),h1=vnoise((p.x+e)*34,p.y*34),h2=vnoise(p.x*34,(p.y+e)*34); N=normalize(N-(t1*(h1-h0)+t2*(h2-h0))*.28f*k*smoothstep(.02f,.004f,px)); }
 }
 fragment GB mesh_fs(VO v [[stage_in]], bool front [[front_facing]], constant Frame&f [[buffer(0)]], constant Obj&ob [[buffer(1)]], texture2d<float> B [[texture(0)]], texture2d<float> Nt [[texture(1)]], texture2d<float> M [[texture(2)]]) {
+    if(LEAFY&&ob.tint2.w>0&&ign(v.pos.xy,f.jitter.z)<ob.tint2.w) discard_fragment();          // a rider who is almost inside the camera turns transparent
     float3 V=normalize(f.eye.xyz-v.w), N=normalize(v.n); if(dot(N,V)<-.15f) N=-N; float3 c=v.col.rgb; float metal=v.mr.x, rough=v.mr.y, coat=v.mr.z, ao=1, trans=0, type=0, lb=f.roadc.w;
     if(ob.tex&1){ float4 s=B.sample(smpR,v.uv,bias(ob.kind==2?lb-.7f:lb)); if(ob.kind==2){ trans=.6f; } if(LEAFY&&s.a<(ob.kind==2?.35f:.5f)) discard_fragment(); c*=s.rgb; }
     if(ob.tex&4){ float3 m=M.sample(smpR,v.uv,bias(lb)).rgb; ao=ob.kind==3||(ob.tex&8)?1:m.r; rough=m.g; metal=m.b; }

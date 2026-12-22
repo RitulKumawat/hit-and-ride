@@ -1,7 +1,7 @@
 // Where the camera is: behind the rider, beside, in front, in the rider's eyes, or standing still at the roadside.
 #pragma once
 #include "renderer.h"
-enum CamMode { CHASE, SIDE, FRONT, EYES, ROADSIDE, ORBIT, DRONE, LOW, CRASH };
+enum CamMode { CHASE, SIDE, FRONT, EYES, ROADSIDE, ORBIT, DRONE, LOW, CRASH, GRID };
 struct CamRig { float yaw=0, fov=60, roll=0, h=0; float3 off=v3(0,0,0); bool fresh=true; float3 post=v3(0,0,0), eye=v3(0,0,0), look=v3(0,0,0), aim=v3(0,0,0); float postS=-1e9f, back=0; bool crash=false; };
 inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t){
     const Track&T=*r.trk; const Body&b=r.b[who]; float3 pos=v3(b.x,b.y,b.z), f=v3(sinf(b.yaw),0,cosf(b.yaw)), rt=v3(cosf(b.yaw),0,-sinf(b.yaw)); Camera c; float v=b.speed; auto k=[&](float rate){ return m.fresh||dt<=0?1.f:1-expf(-dt*rate); };
@@ -18,6 +18,8 @@ inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t)
     if(mode==ORBIT){ float a=t*.16f+.6f; c.eye=pos+v3(sinf(a)*4.6f,1.15f+.35f*sinf(t*.11f),cosf(a)*4.6f); c.at=pos+v3(0,.72f,0); c.fov=44; }
     if(mode==DRONE){ float a=b.yaw+2.65f+sinf(t*.17f)*.75f, r=9.5f+1.5f*sinf(t*.23f); m.yaw=m.fresh?a:remainderf(m.yaw+remainderf(a-m.yaw,6.2831853f)*k(1.6f),6.2831853f); float3 want=v3(sinf(m.yaw)*r,2.0f+.9f*sinf(t*.19f+1),cosf(m.yaw)*r); m.off=m.fresh?want:m.off+(want-m.off)*k(3); c.eye=pos+m.off; c.at=pos+f*3.5f+v3(0,.9f,0); c.fov=50; }
     if(mode==LOW){ float3 want=f*6.2f+rt*1.9f+v3(0,.42f,0); m.off=m.fresh?want:m.off+(want-m.off)*k(5); c.eye=pos+m.off; c.at=pos+v3(0,.95f,0)-rt*.3f; c.fov=40; }
+    // before the start: along the faces of the others, from the leader backwards
+    if(mode==GRID){ float s=-1.5f-9.5f*(r.clock+6.6f); c.eye=T.at(s,-T.def.half+1.15f)+v3(0,1.02f,0); c.at=T.at(s-7.2f,.9f)+v3(0,.86f,0); c.fov=47; }
     // a crash: the camera is dragged along behind the rolling rider as if on a rope, and never jumps
     if(mode==CRASH){ float3 p=r.focus(who)+v3(0,.70f,0); if(m.fresh){ m.eye=p-f*5.2f+rt*1.6f+v3(0,1.5f,0); m.aim=p; } if(!m.crash){ m.crash=true; m.aim=m.fresh?p:v3(m.look.x,p.y,m.look.z); if(length(m.aim-p)>9) m.aim=p+normalize(m.aim-p)*9.f; } m.aim+=(p-m.aim)*k(7); float3 e=m.eye, to=v3(e.x-m.aim.x,0,e.z-m.aim.z); float d=std::max(.01f,length(to)), want=std::clamp(d,4.2f,6.4f); float3 g=m.aim+to/d*want; g.y=m.aim.y+1.25f; float q=k(d>6.4f?14:3.5f); e.x+=(g.x-e.x)*q; e.z+=(g.z-e.z)*q; e.y+=(g.y-e.y)*k(3); m.eye=e; c.eye=e; c.at=m.aim; m.fov+=(54-m.fov)*k(3); c.fov=m.fov; c.roll=0; }
     else if(m.back>0){ m.back=std::max(0.f,m.back-dt/.8f); float u=m.back*m.back*(3-2*m.back); c.at+=(m.look-c.at)*u; }

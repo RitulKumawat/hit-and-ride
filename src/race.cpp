@@ -28,12 +28,12 @@ static void sideways(const Track&T,Body&k,float m){ float2 r=simd_make_float2(T.
 void Race::move(int i,Input in){
     Body&k=b[i]; const Track&T=*trk; const BikeSpec&B=bikeList()[k.bike]; const float H=T.def.half, v=k.speed;
     if(clock<0){ k.throttle=mix(k.throttle,in.throttle,ease(9)); k.rpm=mix(k.rpm,.13f+.70f*in.throttle*(.86f+.14f*sinf(t*19+i)),ease(in.throttle>.1f?7:3)); k.brake=0; return; }          // on the grid: only the engine answers
-    for(float*q:{&k.cool,&k.sore,&k.safe}) *q=std::max(0.f,*q-DT); k.hp=std::min(1.f,k.hp+.022f*DT); k.wob*=expf(-1.5f*DT); k.shove*=expf(-4.5f*DT);
+    for(float*q:{&k.cool,&k.sore,&k.safe}) *q=std::max(0.f,*q-DT); k.hp=std::min(1.f,k.hp+(i?.013f:.022f)*DT); k.wob*=expf(-1.5f*DT); k.shove*=expf(-4.5f*DT);
     auto q=T.project(k.x,k.z,k.hint); float th=atan2f(lerpf(T.t[q.i].x,T.t[T.wrap(q.i+1)].x,.5f),lerpf(T.t[q.i].y,T.t[T.wrap(q.i+1)].y,.5f)), e=remainderf(k.yaw-th,6.2831853f), a=fabsf(q.d); k.off=sstep(H+.1f,H+2.2f,a);
     // the bike brakes for bends by itself unless the rider wants to do it alone
     if(i==0&&help&&!k.done){ float lim=T.val(T.vmax,k.s+v*.10f)*1.01f, over=v-lim; if(over>0){ in.brake=std::max(in.brake,std::clamp(over*.30f,0.f,1.f)); if(over>.8f) in.throttle=0; else in.throttle=std::min(in.throttle,.4f); } }
     // engine, gears, brakes, air, hills
-    float boost=1; if(i&&i!=COP()&&!k.done) boost=1+.30f*std::clamp((b[0].prog-k.prog)/300,0.f,1.f)-.22f*std::clamp((k.prog-b[0].prog-60)/500,0.f,1.f); if(i==COP()) boost=1.35f;
+    float boost=1; if(i&&i!=COP()&&!k.done) boost=1+.30f*std::clamp((b[0].prog-k.prog)/300,0.f,1.f)-.30f*std::clamp((k.prog-b[0].prog-40)/400,0.f,1.f); if(i==COP()) boost=1.35f;
     const float top=B.top(), av=fabsf(v); static const float gear[7]={0,.36f,.52f,.66f,.79f,.91f,1.06f}; float r=av/(top*gear[k.gear]); if(r>.97f&&k.gear<6&&in.throttle>.3f) k.gear++; else if(k.gear>1&&av<top*gear[k.gear-1]*.80f) k.gear--; r=av/(top*gear[k.gear]);
     k.rpm=mix(k.rpm,std::clamp(std::max(r,.14f+.55f*in.throttle*std::max(0.f,1-av/9)),.12f,1.02f),ease(14));
     k.throttle=mix(k.throttle,in.throttle,ease(8)); k.brake=mix(k.brake,in.brake,ease(in.manual?22:10)); const float dir=v>=0?1:-1;
@@ -77,12 +77,12 @@ static float reachOf(const Body&k,int kind){ return kind==2?2.05f:k.weapon==CHAI
 bool Race::strike(int i,int kind){
     Body&k=b[i]; if(k.state!=RIDING||k.act||k.cool>0||clock<0) return false; int best=-1; float bd=9; for(int j=0;j<int(b.size());j++) if(j!=i&&b[j].state==RIDING){ float g=gap(b[j].s,k.s), d=fabsf(b[j].d-k.d); if(fabsf(g)<2.6f&&d<2.9f&&d+fabsf(g)*.3f<bd){ bd=d+fabsf(g)*.3f; best=j; } }
     if(best>=0){ float dd=b[best].d-k.d; k.side=dd>=0?1:-1; if(kind==1&&!k.weapon&&fabsf(dd)>1.5f) kind=2; } else if(fabsf(k.steer)>.2f) k.side=k.steer>0?1:-1;      // too far for a fist: use the boot
-    k.act=kind; k.actT=0; events.push_back({SWING,i,float(kind==2?0:k.weapon)}); return true;
+    k.act=kind; k.actT=0; k.landed=0; events.push_back({SWING,i,float(kind==2?0:k.weapon)}); return true;
 }
 void Race::fights(){
-    const int n=int(b.size()); for(int i=0;i<n;i++){ Body&k=b[i]; if(k.state!=RIDING||!k.act) continue; float at=k.act==2?.21f:k.weapon?.24f:.17f; if(k.actT<at||k.actT-DT>=at) continue;
-        int j=-1; float bd=9; for(int q=0;q<n;q++) if(q!=i&&b[q].state==RIDING&&b[q].safe<=0){ float g=gap(b[q].s,k.s), dd=(b[q].d-k.d)*k.side; if(dd<.15f||dd>reachOf(k,k.act)||fabsf(g)>1.7f) continue; float c=dd+fabsf(g); if(c<bd){ bd=c; j=q; } } if(j<0) continue;
-        Body&o=b[j]; const int w=k.act==2?FIST:k.weapon; float hurt=k.act==2?.13f:w==BAT?.36f:w==CHAIN?.30f:w==BATON?.27f:.19f, push=k.act==2?4.6f:w?2.6f:1.9f; if(i&&j==0) hurt*=.72f; else if(i) hurt*=.62f;      // a little mercy for the player; the others are tough among themselves
+    const int n=int(b.size()); for(int i=0;i<n;i++){ Body&k=b[i]; if(k.state!=RIDING||!k.act) continue; float at=k.act==2?.21f:k.weapon?.24f:.17f; if(k.landed||k.actT<at-(i?0:.06f)||k.actT-DT>=at+(i?0:.15f)) continue;          // the fist travels: ours may connect at any moment of the swing
+        int j=-1; float bd=9; for(int q=0;q<n;q++) if(q!=i&&b[q].state==RIDING&&b[q].safe<=0){ float g=gap(b[q].s,k.s), dd=(b[q].d-k.d)*k.side; if(dd<.15f||dd>reachOf(k,k.act)+(i?0:.25f)||fabsf(g)>(i?1.7f:2.1f)) continue; float c=dd+fabsf(g); if(c<bd){ bd=c; j=q; } } if(j<0) continue;
+        Body&o=b[j]; k.landed=1; const int w=k.act==2?FIST:k.weapon; float hurt=k.act==2?.13f:w==BAT?.36f:w==CHAIN?.30f:w==BATON?.27f:.19f, push=k.act==2?4.6f:w?2.6f:1.9f; if(!i) hurt*=1.45f; else hurt*=j==0?.62f:.55f;      // our blows count more than theirs: four punches, three with the chain, two with the bat
         if(k.act==1&&!k.weapon&&o.weapon&&o.weapon!=BATON&&(o.act||rnd()<.45f)){ k.weapon=o.weapon; o.weapon=FIST; events.push_back({GRAB,i,float(k.weapon),j}); }
         o.hp-=hurt; o.shove+=k.side*push; o.wob=std::min(1.7f,o.wob+(k.act==2?.55f:w?.70f:.42f)); o.sore=.45f; o.speed*=.975f; events.push_back({BLOW,j,k.act==2?.6f:w?1.f:.45f,i}); mind[j].grudge=i; mind[j].mood=std::max(mind[j].mood,3.f); mind[j].rest=std::min(mind[j].rest,.7f);
         if(o.hp<=0||o.wob>=1.65f){ const Track&T=*trk; float2 rt=simd_make_float2(T.t[o.hint].y,-T.t[o.hint].x)*float(k.side); k.kos++; fall(j,i,v3(rt.x*2.6f,1.6f,rt.y*2.6f)); } }

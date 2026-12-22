@@ -12,7 +12,7 @@
 #include <memory>
 struct Camera { float3 eye, at; float fov=62, roll=0; };
 struct Look { float3 paint=v3(.50f,.016f,.012f), suit=v3(.42f,.012f,.010f), trim=v3(.62f,.60f,.57f); };   // colours of one rider
-struct View { const Race*race=nullptr; const std::vector<Look>*looks=nullptr; Camera cam; float t=0, blur=0, black=0, rain=0; bool cut=false; const std::vector<Sprite>*sprites=nullptr; const std::vector<Light>*lights=nullptr; };
+struct View { const Race*race=nullptr; const std::vector<Look>*looks=nullptr; Camera cam; int who=0; float t=0, blur=0, black=0, rain=0; bool cut=false; const std::vector<Sprite>*sprites=nullptr; const std::vector<Light>*lights=nullptr; };
 struct World {                    // everything that belongs to one track
     Track trk; Props props; FloraSet flora; std::vector<FloraDraw> floraDraws; id<MTLTexture> ground[8],land,landNrm,info,hill,sky,env,envD; id<MTLBuffer> roadVB,roadIB,lampB,lampCells; std::vector<int> roadAt[2]; float sunRot=0; float3 sunDir, sunSky;
 };

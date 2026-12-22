@@ -60,8 +60,8 @@ void Race::tumble(int i){
     if(gone){ k.state=RIDING; place(k,k.s,std::clamp(k.d,-2.f,2.f),10); k.safe=3; events.push_back({RESET,i,1}); } }
 
 // ================================================================ one moment on disk: everything needed to draw it again
-void Race::write(FILE*f,int told) const {
-    float h[4]={t,clock,copT,busted?1.f:0.f}; int32_t c[3]={int32_t(b.size()),int32_t(car.size()),int32_t(events.size())-told}; fwrite(h,sizeof h,1,f); fwrite(c,sizeof c,1,f); fwrite(b.data(),sizeof(Body),b.size(),f); for(size_t i=0;i<b.size();i++) if(b[i].state!=RIDING&&b[i].state!=AWAY) fwrite(doll[i].p,sizeof doll[i].p,1,f); fwrite(car.data(),sizeof(Car),car.size(),f); if(c[2]>0) fwrite(events.data()+told,sizeof(Event),c[2],f); }
+void Race::write(FILE*f,const std::vector<Event>&ev) const {
+    float h[4]={t,clock,copT,busted?1.f:0.f}; int32_t c[3]={int32_t(b.size()),int32_t(car.size()),int32_t(ev.size())}; fwrite(h,sizeof h,1,f); fwrite(c,sizeof c,1,f); fwrite(b.data(),sizeof(Body),b.size(),f); for(size_t i=0;i<b.size();i++) if(b[i].state!=RIDING&&b[i].state!=AWAY) fwrite(doll[i].p,sizeof doll[i].p,1,f); fwrite(car.data(),sizeof(Car),car.size(),f); if(c[2]>0) fwrite(ev.data(),sizeof(Event),c[2],f); }
 bool Race::read(FILE*f){
     float h[4]; int32_t c[3]; if(fread(h,sizeof h,1,f)!=1||fread(c,sizeof c,1,f)!=1||c[0]<1||c[0]>64||c[1]<0||c[1]>400||c[2]<0||c[2]>4000) return false; t=h[0]; clock=h[1]; copT=h[2]; busted=h[3]>.5f; b.resize(c[0]); doll.resize(c[0]); car.resize(c[1]); events.resize(c[2]);
     if(fread(b.data(),sizeof(Body),c[0],f)!=size_t(c[0])) return false; for(int i=0;i<c[0];i++) if(b[i].state!=RIDING&&b[i].state!=AWAY&&fread(doll[i].p,sizeof doll[i].p,1,f)!=1) return false; return fread(car.data(),sizeof(Car),c[1],f)==size_t(c[1])&&fread(events.data(),sizeof(Event),c[2],f)==size_t(c[2]); }
