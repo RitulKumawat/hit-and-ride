@@ -20,13 +20,13 @@ struct World {                    // everything that belongs to one track
 struct Renderer {
     id<MTLDevice> dev; id<MTLCommandQueue> q; int OW=0,OH=0,W=0,H=0,MW=0,MH=0; UI ui; Models models; CarModels cars; std::shared_ptr<World> w; float ss=.6f, ssMin=.42f, ssMax=.67f; float gpuMs=0;   // ss = how much smaller the picture is before upscaling
     void init(const std::string&root); void loadModels(); void resize(int outW,int outH,float ssMin,float ssMax); std::shared_ptr<World> build(const TrackDef&d,std::function<void(float,const char*)> progress=nullptr); void blank(id<MTLTexture> out,id<MTLCommandBuffer> cb);      // blank = only the menu, no world
-    void render(const View&v,id<MTLTexture> out,id<MTLCommandBuffer> cb); void readStamps(); void printStamps();      // PROFILE=1: how long each part of the frame takes
+    void render(const View&v,id<MTLTexture> out,id<MTLCommandBuffer> cb); void readStamps(); void printStamps(); float4 light() const { return *(float4*)meterB.contents; }      // PROFILE=1: how long each part of the frame takes
 private:
     std::string root; id<MTLLibrary> lib; long frame=0; const World*drawn=nullptr; bool hold=true;             // hold = first frame, there is no past to blend with
-    id<MTLRenderPipelineState> pTerrain,pRoad,pWater,pGrass,pMesh,pMeshL,pInst,pInstL,pSky,pWall,pNeon,pRain,pLight,pPost,pSprite,sMesh,sInst,sInstA; id<MTLComputePipelineState> cDown,cUp,cGrass,cArgs,cEnv,cEnvF,cHill;
+    id<MTLRenderPipelineState> pTerrain,pRoad,pWater,pGrass,pMesh,pMeshL,pInst,pInstL,pSky,pWall,pNeon,pRain,pLight,pPost,pSprite,sMesh,sInst,sInstA; id<MTLComputePipelineState> cDown,cUp,cMeter,cGrass,cArgs,cEnv,cEnvF,cHill;
     id<MTLDepthStencilState> ds; id<MTLTexture> g0,g1,g2,vel,em,depth,hdr,taa[2],shadow,bloom[6],bloomU[6],white; id<MTLFXTemporalScaler> fx;
     id<MTLTexture> noise,waves,canopy,black,airT; id<MTLComputePipelineState> cAir; id<MTLRenderPipelineState> pFlora,pImp,sFlora,sImp,pBake; id<MTLComputePipelineState> cFlora,cFloraArgs; id<MTLBuffer> floraI,floraC,floraA; id<MTLBuffer> ringIB,discIB,blades,bargs; std::vector<int> ringAt,discAt;
-    id<MTLBuffer> instB[3],boneB[3],sprB[3]; Frame prev; std::vector<float4x4> prevRoot,prevStand,prevSuit,prevTool,prevCar; std::vector<float> prevWheel,prevCarW; std::vector<float3> chain; Mesh bat,link,baton,copKit,stand;
+    id<MTLBuffer> instB[3],boneB[3],sprB[3],meterB; Frame prev; std::vector<float4x4> prevRoot,prevStand,prevSuit,prevTool,prevCar; std::vector<float> prevWheel,prevCarW; std::vector<float3> chain; Mesh bat,link,baton,copKit,stand;
     id<MTLCounterSampleBuffer> stamps; std::vector<std::string> stampName; std::map<std::string,double> stampSum; int stampN=0; void stamp(MTLRenderPassDescriptor*r,const char*n); id<MTLComputeCommandEncoder> compute(id<MTLCommandBuffer> cb,const char*n);
     void loadSky(World&w); void loadLand(World&w); void loadRoad(World&w);
 };

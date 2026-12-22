@@ -5,6 +5,12 @@ Geo simplify(const Geo&g,float keep,bool rough){
     size_t want=size_t(g.i.size()*keep)/3*3; std::vector<uint32_t> r(o.i.size()); size_t c=rough?meshopt_simplifySloppy(r.data(),o.i.data(),o.i.size(),&o.v[0].p.x,n,sizeof(Vtx),want,1.f,nullptr):meshopt_simplify(r.data(),o.i.data(),o.i.size(),&o.v[0].p.x,n,sizeof(Vtx),want,.05f,0,nullptr); r.resize(c);
     meshopt_optimizeVertexCache(r.data(),r.data(),c,n); std::vector<Vtx> v(n); v.resize(meshopt_optimizeVertexFetch(v.data(),r.data(),c,o.v.data(),n,sizeof(Vtx))); o.v=v; o.i=r; return o;
 }
+// the same, but with a promise: no point moves further than err metres. bold = seams between colours and hard edges may be crossed as well
+Geo slim(const Geo&g,float err,bool bold){
+    if(g.i.empty()) return g; std::vector<uint32_t> rm(g.v.size()); size_t n=meshopt_generateVertexRemap(rm.data(),g.i.data(),g.i.size(),g.v.data(),g.v.size(),sizeof(Vtx)); Geo o; o.v.resize(n); o.i.resize(g.i.size()); meshopt_remapVertexBuffer(o.v.data(),g.v.data(),g.v.size(),sizeof(Vtx),rm.data()); meshopt_remapIndexBuffer(o.i.data(),g.i.data(),g.i.size(),rm.data());
+    std::vector<uint32_t> r(o.i.size()); size_t c=meshopt_simplify(r.data(),o.i.data(),o.i.size(),&o.v[0].p.x,n,sizeof(Vtx),0,err,meshopt_SimplifyErrorAbsolute|(bold?meshopt_SimplifyPermissive|meshopt_SimplifyPrune:0),nullptr); r.resize(c);
+    meshopt_optimizeVertexCache(r.data(),r.data(),c,n); std::vector<Vtx> v(n); v.resize(meshopt_optimizeVertexFetch(v.data(),r.data(),c,o.v.data(),n,sizeof(Vtx))); o.v=v; o.i=r; return o;
+}
 // the street bike is made of many named pieces: sort them into body, steering, front wheel, rear wheel
 void streetBike(const std::string&file,Geo*part){
     Model m=loadModel(file); const float S=.00623f;
@@ -18,7 +24,8 @@ void Models::load(id<MTLDevice> dev,id<MTLCommandQueue> q,const std::string&root
     std::string A=root+"/assets/"; bike=loadBikes(dev,q,root);
     // the rider: thicken the body into a leather suit
     Model m=loadModel(A+"models/rider.glb"); rig.init(m.skin); Geo g; for(auto&p:m.parts) append(g,p.g);
-    for(auto&v:g.v){ float ax=fabsf(v.p.x), puff=v.p.y>150?0:ax>72?.5f:ax>20&&v.p.y>120?1.7f:v.p.y<16?1.3f:v.p.y<98?1.6f:2.3f; if(v.p.y>112&&v.p.y<148&&ax<9&&v.n.z<-.3f) puff+=3.0f*(1-ax/9); v.p.x+=v.n.x*puff; v.p.y+=v.n.y*puff; v.p.z+=v.n.z*puff; }
+    for(auto&v:g.v){ float ax=fabsf(v.p.x), puff=v.p.y>150?0:ax>72?.75f:ax>20&&v.p.y>120?1.7f:v.p.y<98?.2f+1.4f*sstep(31,36,v.p.y):2.3f; v.p.x+=v.n.x*puff; v.p.y+=v.n.y*puff; v.p.z+=v.n.z*puff; }
+    for(auto&v:g.v) v.mr={0,120,0,0}; outfit(g,rig); { std::vector<std::pair<std::string,std::string>> row; for(auto&w:riderList()) row.push_back({w.back,w.number}); letters=lettering(dev,q,root,row); }
     suit[0]=upload(dev,g); suit[1]=upload(dev,simplify(g,.35f)); suit[2]=upload(dev,simplify(g,.08f));
     Model h=loadModel(A+"models/helmet.glb"); Geo k; float3 lo=v3(1e9,1e9,1e9),hi=-lo,gl=v3(0,0,0); int gn=0;
     for(auto&p:h.parts){ bool vis=p.node.find("Glass")!=std::string::npos; for(auto&v:p.g.v){ float3 x=v3(v.p.x,v.p.y,v.p.z); lo=simd_min(lo,x); hi=simd_max(hi,x); if(vis){ gl+=x; gn++; } } append(k,p.g); }

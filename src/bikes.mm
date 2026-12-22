@@ -4,9 +4,10 @@
 static double age(const std::string&f){ struct stat s; return stat(f.c_str(),&s)?0:s.st_mtimespec.tv_sec+s.st_mtimespec.tv_nsec*1e-9; }
 // Three copies of each part, one for every distance, worked out once and kept on disk. part = the finest version, read only when a copy is missing.
 static void copies(id<MTLDevice> dev,BikeModel&B,const std::string&cache,const std::string&src,std::function<void(Geo*)> read){
-    static const float MOST[3]={104000,36000,4600}; auto name=[&](int l,int k){ return cache+"-"+std::to_string(k)+"-"+std::to_string(l)+".geo"; }; bool have=true; for(int i=0;i<12;i++) have&=age(name(i/4,i%4))>age(src);
-    Geo part[4]; float all=0; if(!have){ read(part); for(auto&p:part) all+=p.i.size()/3; }
-    for(int l=0;l<3;l++) for(int k=0;k<4;k++){ Geo o; if(!have){ const Geo&g=part[k]; const float want=std::min(1.f,MOST[l]/all)*g.i.size(); o=simplify(g,std::min(1.f,want/g.i.size())); if(o.i.size()>want*1.45f) o=simplify(o,want/o.i.size(),true); writeGeo(name(l,k),o); } else if(!readGeo(name(l,k),o)){ fprintf(stderr,"cannot read %s\n",name(l,k).c_str()); exit(1); } B.part[l][k]=upload(dev,o); } }
+    static const float OFF[3]={.0007f,.003f,.012f};          // metres a surface may be away from the original
+    auto name=[&](int l,int k){ return cache+"-"+std::to_string(k)+"-"+std::to_string(l)+"-b.geo"; }; bool have=true; for(int i=0;i<12;i++) have&=age(name(i/4,i%4))>age(src);
+    Geo part[4]; if(!have) read(part);
+    for(int l=0;l<3;l++) for(int k=0;k<4;k++){ Geo o; if(!have){ o=slim(part[k],OFF[l],l>0); writeGeo(name(l,k),o); } else if(!readGeo(name(l,k),o)){ fprintf(stderr,"cannot read %s\n",name(l,k).c_str()); exit(1); } B.part[l][k]=upload(dev,o); } }
 static BikeModel cut(id<MTLDevice> dev,id<MTLCommandQueue> q,const std::string&root,const std::string&id_){
     const std::string A=root+"/assets/models/bikes/"+id_; BikeModel B; FILE*f=fopen((A+".txt").c_str(),"r"); float v[14]; if(!f||fscanf(f," front %f %f %f %f rear %f %f %f %f pivot %f %f %f axis %f %f %f",v,v+1,v+2,v+3,v+4,v+5,v+6,v+7,v+8,v+9,v+10,v+11,v+12,v+13)!=14){ fprintf(stderr,"cannot read %s.txt: run tools/cut_bikes.py\n",A.c_str()); exit(1); } fclose(f);
     B.fw=v3(v[0],v[1],v[2]); B.fr=v[3]; B.rw=v3(v[4],v[5],v[6]); B.rr=v[7]; B.pivot=v3(v[8],v[9],v[10]); B.axis=v3(v[11],v[12],v[13]);

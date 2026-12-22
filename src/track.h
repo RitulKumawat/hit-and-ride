@@ -10,6 +10,7 @@ struct TrackDef {
     std::string sky; float sunAz, minEl;    // where the sun sits in our world (radians), and the lowest it may be (degrees)
     float3 sun; float exposure, haze, wet, night; float4 grade; float mist, fill, skyCol, fillCol, env;        // env = brings every sky photo to the same brightness; grade = tint of the sky around the sun, brightness of the sky
     std::string ground[4];                  // texture sets: road, soft ground, bare ground, rock
+    float key;                              // how bright an ordinary view of this road is: the camera's light meter compares with it
 };
 const std::vector<TrackDef>& trackList();
 struct TrackShape { std::vector<float2> p; float km=0; int corners=0; }; const TrackShape& shapeOf(int i);      // just the outline, for menus

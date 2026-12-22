@@ -21,7 +21,7 @@ struct BikeSpec {                // what makes one bike ride differently from an
 };
 void seatJoints(const Seat&s,float3*o);      // the fifteen joints of a rider sitting there (metres, in the bike's space)
 const std::vector<BikeSpec>& bikeList(); inline int BIKES(){ return int(bikeList().size())-1; }              // how many you can choose; the last one belongs to the police
-struct Who { std::string name; float skill, anger; int weapon, bike; float3 paint, suit, trim; };                 // the people in the race: 0 is the player, the last one is the police
+struct Who { std::string name; float skill, anger; int weapon, bike; float3 paint, suit, trim; std::string back, number; };                 // the people in the race: 0 is the player, the last one is the police
 const std::vector<Who>& riderList(); inline int COP(){ return int(riderList().size())-1; }
 struct Paint { std::string name; float3 paint, suit, trim; }; const std::vector<Paint>& paintList(); int paintOf(int bike);      // paintOf = the colour a bike comes in
 struct CarSpec { std::string id; float len, wid, high; int share, where; }; const std::vector<CarSpec>& carList(); int carsOn(const TrackDef&d);             // traffic, and how much of it; share = how often it appears, where = on which kinds of road (1 coast, 2 desert, 4 mountains, 8 city)

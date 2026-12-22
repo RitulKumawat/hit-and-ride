@@ -15,17 +15,17 @@ void seatJoints(const Seat&s,float3*o){
     const float a=s.fwd+.16f, ca=cosf(a), sa=sinf(a); auto P=[](float x,float y,float z){ return simd_make_float3(x,y,z); }; float3 hip=P(0,s.hip.y*.01f,s.hip.z*.01f), neck=hip+P(0,ca,sa)*.485f; o[0]=hip; o[1]=neck; o[2]=neck+P(0,.150f,.071f);
     auto bend=[](float3 S,float3 T,float a,float c,float3 pole){ float3 d=T-S; float L=std::max(1e-4f,simd_length(d)), m=(a+c)*.999f; if(L>m){ d*=m/L; L=m; } float3 u=d/L; float k=(a*a+L*L-c*c)/(2*L), h=sqrtf(std::max(0.f,a*a-k*k)); float3 p=pole-u*simd_dot(pole,u); return S+u*k+simd_normalize(p)*h; };
     for(int i=0;i<2;i++){ float x=i?1:-1; o[3+i]=neck+P(x*.187f,-.040f,-.019f); o[7+i]=P(x*(s.grip.x*.01f+.01f),s.grip.y*.01f+.034f,s.grip.z*.01f-.06f); o[5+i]=bend(o[3+i],o[7+i],.255f,.235f,P(x*.62f,-.80f,-.30f)); o[9+i]=hip+P(x*.081f,-.035f,.010f); o[13+i]=P(x*s.peg.x*.01f,s.peg.y*.01f,s.peg.z*.01f); o[11+i]=bend(o[9+i],o[13+i],.427f,.421f,P(x*.30f,.35f,1)); } }
-const std::vector<Who>& riderList(){       // skill 0..1, temper 0..1, what he brings along, his bike, colours of the bike, the leathers and the stripes
+const std::vector<Who>& riderList(){       // skill 0..1, temper 0..1, what he brings along, his bike, colours of the bike, the leathers and the stripes, what is written on his back
     static const std::vector<Who> L={
-        {"YOU",      1,   0,   FIST, 0, v3(.50f,.016f,.012f), v3(.42f,.012f,.010f), v3(.62f,.60f,.57f)},
-        {"SPARROW",  .98f,.25f,FIST, 1, v3(.022f,.075f,.33f), v3(.016f,.060f,.27f), v3(.66f,.66f,.68f)},
-        {"DIESEL",   .72f,.85f,BAT,  2, v3(.045f,.045f,.05f), v3(.075f,.075f,.08f), v3(.62f,.30f,.02f)},
-        {"MAUD",     .90f,.60f,FIST, 0, v3(.62f,.33f,.010f),  v3(.55f,.30f,.012f),  v3(.03f,.03f,.03f)},
-        {"NAILS",    .58f,1.0f,CHAIN,3, v3(.022f,.135f,.045f), v3(.020f,.105f,.035f), v3(.52f,.50f,.10f)},
-        {"KORD",     .82f,.45f,FIST, 1, v3(.105f,.016f,.17f),  v3(.085f,.012f,.14f),  v3(.62f,.60f,.62f)},
-        {"OLD PETE", .45f,.70f,FIST, 2, v3(.60f,.58f,.54f),   v3(.50f,.48f,.44f),   v3(.38f,.03f,.02f)},
-        {"JINX",     .66f,.55f,FIST, 4, v3(.60f,.10f,.010f),  v3(.52f,.090f,.012f), v3(.05f,.05f,.06f)},
-        {"POLICE",   1,   1,   BATON,5, v3(.66f,.67f,.70f),   v3(.018f,.030f,.075f),v3(.70f,.68f,.10f)},
+        {"YOU",      1,   0,   FIST, 0, v3(.50f,.016f,.012f), v3(.42f,.012f,.010f), v3(.62f,.60f,.57f), "RITUL","11"},
+        {"SPARROW",  .98f,.25f,FIST, 1, v3(.022f,.075f,.33f), v3(.016f,.060f,.27f), v3(.66f,.66f,.68f), "SPARROW","7"},
+        {"DIESEL",   .72f,.85f,BAT,  2, v3(.045f,.045f,.05f), v3(.075f,.075f,.08f), v3(.62f,.30f,.02f), "DIESEL","88"},
+        {"MAUD",     .90f,.60f,FIST, 0, v3(.62f,.33f,.010f),  v3(.55f,.30f,.012f),  v3(.03f,.03f,.03f), "MAUD","13"},
+        {"NAILS",    .58f,1.0f,CHAIN,3, v3(.022f,.135f,.045f), v3(.020f,.105f,.035f), v3(.52f,.50f,.10f), "NAILS","66"},
+        {"KORD",     .82f,.45f,FIST, 1, v3(.105f,.016f,.17f),  v3(.085f,.012f,.14f),  v3(.62f,.60f,.62f), "KORD","21"},
+        {"OLD PETE", .45f,.70f,FIST, 2, v3(.60f,.58f,.54f),   v3(.50f,.48f,.44f),   v3(.38f,.03f,.02f), "OLD PETE","3"},
+        {"JINX",     .66f,.55f,FIST, 4, v3(.60f,.10f,.010f),  v3(.52f,.090f,.012f), v3(.05f,.05f,.06f), "JINX","99"},
+        {"POLICE",   1,   1,   BATON,5, v3(.66f,.67f,.70f),   v3(.018f,.030f,.075f),v3(.70f,.68f,.10f), "POLICE",""},
     };
     return L;
 }

@@ -6,8 +6,7 @@
 #include "person.h"
 #include <atomic>
 #include <set>
-#define GAME_NAME_1 "KNUCKLE"
-#define GAME_NAME_2 "MILE"
+#include "name.h"
 struct Keys { std::set<int> down; std::vector<int> pressed; float2 mouse=simd_make_float2(-1,-1); bool click=false; };      // key numbers are the Mac's own; mouse in menu units
 enum { K_LEFT=123, K_RIGHT=124, K_DOWN=125, K_UP=126, K_ENTER=36, K_ESC=53, K_SPACE=49, K_R=15, K_C=8, K_M=46, K_X=7, K_J=38, K_K=40 };
 struct Save { std::string file; std::map<std::string,float> n; void load(const std::string&f); void store(); float get(const std::string&k,float d=0) const { auto i=n.find(k); return i==n.end()?d:i->second; } };          // best laps and settings
@@ -30,7 +29,7 @@ private:
     std::shared_ptr<World> next; std::atomic<bool> ready{false}; std::atomic<float> prog{0}; std::atomic<const char*> step{""};
     // for the dials: values that glide, how long a number has been new
     float hpMe=1, hpYou=1, placeT=9, lostT=0, wrongT=0, bendT=0, copGap=999, faced=0; int foe=-1, placeWas=0, bend=0, cop=0; bool hard=false;
-    void ask(int track,bool models=false); void go(std::function<void()> f); void attract(); void ride(); void homePage(const Keys&k,float dt); void shed(); void shedPage(const Keys&k,float dt,bool busy); void shedLamps(float3 at,float yaw); void dress(); void happened(const Event&e); void hear(const Event&e); void watch(float dt); void startLamps(); bool over(float x,float y,float w,float h); void setHelp(bool on);
+    void ask(int track,bool models=false); void go(std::function<void()> f); void attract(float from=-1); void ride(); void homePage(const Keys&k,float dt); void shed(); void shedPage(const Keys&k,float dt,bool busy); void shedLamps(float3 at,float yaw); void dress(); void happened(const Event&e); void hear(const Event&e); void watch(float dt); void startLamps(); bool over(float x,float y,float w,float h); void setHelp(bool on);
     void say(const std::string&s,float secs=2.4f,bool big=false){ toast=s; toastT=toastLen=secs; loud=big; } bool ours() const { return page==RIDE||page==PAUSED; } int field() const { return std::min(int(race.b.size()),COP()); }
     bool onScreen(float3 p,float W,float2&at,float&far) const;                  // where a point of the world is on the page
     void drawHome(UI&u); void drawShed(UI&u); void drawLoading(UI&u); void drawHud(UI&u); void drawTags(UI&u); void drawList(UI&u,float a); void drawFight(UI&u,float a); void drawAhead(UI&u); void drawKeys(UI&u,float a); void drawPause(UI&u); void drawWipe(UI&u); void drawSong(UI&u,float x,float y,float a); void drawResult(UI&u); void drawMap(UI&u,float cx,float cy,float r); void drawToast(UI&u);

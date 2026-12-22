@@ -1,5 +1,6 @@
 #import <CoreText/CoreText.h>
 #import <CoreGraphics/CoreGraphics.h>
+#include "name.h"
 #include "props.h"
 #include "models.h"
 #include <map>
@@ -12,7 +13,7 @@ void lathe(Geo&o,float3 c,const std::vector<float2>&prof,int seg,std::function<u
 void board(Geo&o,float3 c,float w,float h,float3 right,float3 up,R4 r,u8x4 mr){ float3 n=normalize(cross(up,right))*-1; uint32_t b=uint32_t(o.v.size()); for(int k=0;k<4;k++){ float x=(k&1)-.5f,y=.5f-(k>>1); float3 p=c+right*(x*w)+up*(y*h); Vtx v={}; v.p={p.x,p.y,p.z}; v.n={n.x,n.y,n.z}; v.uv={k&1?r.u1:r.u0,k>>1?r.v1:r.v0}; v.col={255,255,255,255}; v.mr=mr; o.v.push_back(v);} uint32_t t[6]={b,b+1,b+2,b+1,b+3,b+2}; o.i.insert(o.i.end(),t,t+6); }
 
 // ---------------------------------------------------------------- signs and adverts (all our own names), painted once into one picture
-static const char*ADS[8][2]={{"RATTLE TYRES","GRIP LIKE A GRUDGE"},{"GRIT & SONS GARAGE","WE FIX WHAT YOU BENT"},{"HOLLER MOTOR OIL","KEEP IT LOUD"},{"NO BRAKES DINER","OPEN ALL NIGHT"},{"SEVENTH GEAR COFFEE","STRONGER THAN YOU"},{"LOUD PIPE CLUB","NEIGHBOURS HATE US"},{"LOW SIDE LEATHERS","SLIDE IN STYLE"},{"KNUCKLE MILE","TWO LAPS. NO RULES."}};
+static const char*ADS[8][2]={{"RATTLE TYRES","GRIP LIKE A GRUDGE"},{"GRIT & SONS GARAGE","WE FIX WHAT YOU BENT"},{"HOLLER MOTOR OIL","KEEP IT LOUD"},{"NO BRAKES DINER","OPEN ALL NIGHT"},{"SEVENTH GEAR COFFEE","STRONGER THAN YOU"},{"LOUD PIPE CLUB","NEIGHBOURS HATE US"},{"LOW SIDE LEATHERS","SLIDE IN STYLE"},{GAME_NAME,"TWO LAPS. NO RULES."}};
 static R4 adRect(int i){ return {(i%2)*.5f,(256+(i/2)*256)/2048.f,(i%2)*.5f+.5f,(256+(i/2)*256+256)/2048.f}; }
 static const R4 BANNER={0,0,1,.125f}, CHEV_R={0,1280/2048.f,.125f,1536/2048.f}, CHEV_L={.125f,1280/2048.f,0,1536/2048.f}, BEND_R={.125f,1280/2048.f,.25f,1536/2048.f}, BEND_L={.25f,1280/2048.f,.125f,1536/2048.f};
 static id<MTLTexture> paintSigns(id<MTLDevice> d,id<MTLCommandQueue> q,const std::string&root){
@@ -20,7 +21,7 @@ static id<MTLTexture> paintSigns(id<MTLDevice> d,id<MTLCommandQueue> q,const std
     auto fill=[&](uint32_t h,CGRect r){ CGContextSetRGBFillColor(c,(h>>16&255)/255.,(h>>8&255)/255.,(h&255)/255.,1); CGContextFillRect(c,r); };
     NSData*fd=[NSData dataWithContentsOfFile:[NSString stringWithFormat:@"%s/assets/fonts/BarlowCondensed-BlackItalic.ttf",root.c_str()]]; CTFontDescriptorRef ds=CTFontManagerCreateFontDescriptorFromData((__bridge CFDataRef)fd);
     auto text=[&](const char*s,float x,float y,float size,uint32_t h,float maxw){ CTFontRef f=CTFontCreateWithFontDescriptor(ds,size,nullptr); CGColorRef col=CGColorCreateSRGB((h>>16&255)/255.,(h>>8&255)/255.,(h&255)/255.,1); NSDictionary*at=@{(id)kCTFontAttributeName:(__bridge id)f,(id)kCTForegroundColorAttributeName:(__bridge id)col}; CTLineRef l=CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)[[NSAttributedString alloc]initWithString:@(s) attributes:at]); double w=CTLineGetTypographicBounds(l,0,0,0); float sc=w>maxw?maxw/w:1; CGContextSaveGState(c); CGContextTranslateCTM(c,x-w*sc/2,y); CGContextScaleCTM(c,sc,-1); CGContextSetTextPosition(c,0,0); CTLineDraw(l,c); CGContextRestoreGState(c); CFRelease(l); CFRelease(f); CGColorRelease(col); };
-    fill(0xFF4F00,CGRectMake(0,0,S,256)); for(int i=0;i<4;i++)for(int j=0;j<8;j++) if((i+j)&1){ fill(0x111111,CGRectMake(i*32,j*32,32,32)); fill(0x111111,CGRectMake(S-128+i*32,j*32,32,32)); } else { fill(0xF4F1EA,CGRectMake(i*32,j*32,32,32)); fill(0xF4F1EA,CGRectMake(S-128+i*32,j*32,32,32)); } text("KNUCKLE MILE",S/2,206,232,0xFFFFFF,1640);
+    fill(0xD4140E,CGRectMake(0,0,S,256)); for(int i=0;i<4;i++)for(int j=0;j<8;j++) if((i+j)&1){ fill(0x111111,CGRectMake(i*32,j*32,32,32)); fill(0x111111,CGRectMake(S-128+i*32,j*32,32,32)); } else { fill(0xF4F1EA,CGRectMake(i*32,j*32,32,32)); fill(0xF4F1EA,CGRectMake(S-128+i*32,j*32,32,32)); } text(GAME_NAME,S/2,206,232,0xFFFFFF,1640);
     const uint32_t bg[8]={0x141210,0xF4F1EA,0xFF4F00,0x0E3B43,0x3A1F12,0xF2B705,0xF4F1EA,0x141210}, fg[8]={0xF2B705,0xB3200E,0x141210,0xF4F1EA,0xF6D8A8,0x141210,0x141210,0xFF4F00}, sm[8]={0xF4F1EA,0x141210,0xF4F1EA,0xFFB000,0xFF4F00,0xB3200E,0xFF4F00,0xF4F1EA};
     for(int i=0;i<8;i++){ float x=(i%2)*1024,y=256+(i/2)*256; fill(bg[i],CGRectMake(x,y,1024,256)); fill(sm[i],CGRectMake(x+24,y+226,976,6)); text(ADS[i][0],x+512,y+150,150,fg[i],940); text(ADS[i][1],x+512,y+212,54,sm[i],900); }
     { float y=1280; fill(0xF2C400,CGRectMake(0,y,256,256)); CGContextSetRGBFillColor(c,.05,.05,.05,1); CGContextBeginPath(c); CGPoint p[6]={{54,y+24},{122,y+24},{206,y+128},{122,y+232},{54,y+232},{138,y+128}}; CGContextAddLines(c,p,6); CGContextClosePath(c); CGContextFillPath(c); }

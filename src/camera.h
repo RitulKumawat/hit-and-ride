@@ -1,7 +1,7 @@
 // Where the camera is: behind the rider, beside, in front, in the rider's eyes, or standing still at the roadside.
 #pragma once
 #include "renderer.h"
-enum CamMode { CHASE, SIDE, FRONT, EYES, ROADSIDE, ORBIT, DRONE, LOW, CRASH, GRID };
+enum CamMode { CHASE, SIDE, FRONT, EYES, ROADSIDE, ORBIT, DRONE, LOW, CRASH, GRID, POSTER };
 struct CamRig { float yaw=0, fov=60, roll=0, h=0; float3 off=v3(0,0,0); bool fresh=true; float3 post=v3(0,0,0), eye=v3(0,0,0), look=v3(0,0,0), aim=v3(0,0,0); float postS=-1e9f, back=0; bool crash=false; };
 inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t){
     const Track&T=*r.trk; const Body&b=r.b[who]; float3 pos=v3(b.x,b.y,b.z), f=v3(sinf(b.yaw),0,cosf(b.yaw)), rt=v3(cosf(b.yaw),0,-sinf(b.yaw)); Camera c; float v=b.speed; auto k=[&](float rate){ return m.fresh||dt<=0?1.f:1-expf(-dt*rate); };
@@ -17,6 +17,8 @@ inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t)
     if(mode==ROADSIDE){ if(b.s>m.postS+34||b.s<m.postS-160||m.fresh){ m.postS=T.wrapS(b.s+95); int i=int(m.postS/40); float sd=h01(i,5)<.5f?-1:1; m.post=T.at(m.postS,sd*(T.def.half+2.6f)); m.post.y=std::max(m.post.y,T.ground(m.post.x,m.post.z))+.55f+1.5f*h01(i,6); } c.eye=m.post; c.at=pos+v3(0,.85f,0); float d=length(c.at-c.eye); c.fov=std::clamp(2*atanf(3.4f/std::max(d,3.f))*57.3f,8.f,58.f); }
     if(mode==ORBIT){ float a=t*.16f+.6f; c.eye=pos+v3(sinf(a)*4.6f,1.15f+.35f*sinf(t*.11f),cosf(a)*4.6f); c.at=pos+v3(0,.72f,0); c.fov=44; }
     if(mode==DRONE){ float a=b.yaw+2.65f+sinf(t*.17f)*.75f, r=9.5f+1.5f*sinf(t*.23f); m.yaw=m.fresh?a:remainderf(m.yaw+remainderf(a-m.yaw,6.2831853f)*k(1.6f),6.2831853f); float3 want=v3(sinf(m.yaw)*r,2.0f+.9f*sinf(t*.19f+1),cosf(m.yaw)*r); m.off=m.fresh?want:m.off+(want-m.off)*k(3); c.eye=pos+m.off; c.at=pos+f*3.5f+v3(0,.9f,0); c.fov=50; }
+    // the home page: our rider in the middle of the picture, above the cards, the road running away to a horizon in the upper third
+    if(mode==POSTER){ float a=b.yaw+sinf(t*.21f)*.13f; m.yaw=m.fresh?a:remainderf(m.yaw+remainderf(a-m.yaw,6.2831853f)*k(2.4f),6.2831853f); const float r=7.6f+.5f*sinf(t*.16f); m.h=m.fresh?b.grade:m.h+(b.grade-m.h)*k(3); float3 want=v3(-sinf(m.yaw)*r,1.62f+.16f*sinf(t*.13f+1)-sinf(m.h)*r*.8f,-cosf(m.yaw)*r); m.off=m.fresh?want:m.off+(want-m.off)*k(6); c.eye=pos+m.off; c.at=pos+v3(0,.70f,0)-v3(cosf(m.yaw),0,-sinf(m.yaw))*.25f; c.fov=50; }
     if(mode==LOW){ float3 want=f*6.2f+rt*1.9f+v3(0,.42f,0); m.off=m.fresh?want:m.off+(want-m.off)*k(5); c.eye=pos+m.off; c.at=pos+v3(0,.95f,0)-rt*.3f; c.fov=40; }
     // before the start: along the faces of the others, from the leader backwards
     if(mode==GRID){ float s=-1.5f-9.5f*(r.clock+6.6f); c.eye=T.at(s,-T.def.half+1.15f)+v3(0,1.02f,0); c.at=T.at(s-7.2f,.9f)+v3(0,.86f,0); c.fov=47; }

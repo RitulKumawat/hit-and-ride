@@ -1,6 +1,7 @@
 // The night city: house fronts along the streets, shops and neon, lamps, side streets, a harbour, and a skyline behind it all.
 #import <CoreText/CoreText.h>
 #import <CoreGraphics/CoreGraphics.h>
+#include "name.h"
 #include "props.h"
 #include "math.h"
 #include <algorithm>
@@ -10,7 +11,7 @@ static const u8x4 STEEL={92,96,98,255}, DARK={26,27,29,255}, SM={200,90,0,0}, DM
 struct Tint { uint32_t h; float3 l; }; static const Tint NEON[9]={{0xFF2E88,{1,.10f,.34f}},{0x19E3FF,{.06f,.72f,1}},{0xFFB000,{1,.50f,.03f}},{0xFF2A1F,{1,.07f,.03f}},{0x35FF6B,{.08f,1,.22f}},{0x9B5CFF,{.38f,.14f,1}},{0xFFF1DC,{1,.86f,.64f}},{0x2F6BFF,{.06f,.20f,1}},{0xFF6A13,{1,.22f,.02f}}};
 static const char*SHOP[20]={"NO SLEEP NOODLES","Last Call","BAD IDEA TATTOO","PAWN & GONE","EVERYTHING FRIED","The Wet Clutch","LUCKY PISTON ARCADE","Loud Eel Karaoke","CHAIN & SPROCKET","MIDNIGHT MART","Second Helpings","GOLDEN GASKET","GLASS JAW GYM","SOFT LANDING HELMETS","Wrong Speed Records","HOTEL INSOMNIA","COLD CUTS BARBER","DUMPLING DEPARTMENT","LOST KEYS LOCKSMITH","SPARE PARTS DINER"};
 static const char*BLADE[16]={"HOTEL","NOODLES","BAR","ARCADE","KARAOKE","TATTOO","PAWN","DINER","GARAGE","24 HOURS","CLUB","SUSHI","PIZZA","CINEMA","ROOMS","BILLIARDS"}; static const int BLADEC[16]={3,2,0,1,5,3,4,8,2,6,0,1,3,2,7,4};
-static const char*BIG[8][2]={{"KNUCKLE MILE","TONIGHT. NO RULES."},{"RATTLE TYRES","GRIP LIKE A GRUDGE"},{"HOLLER MOTOR OIL","KEEP IT LOUD"},{"SEVENTH GEAR","COFFEE STRONGER THAN YOU"},{"LOW SIDE LEATHERS","SLIDE IN STYLE"},{"LOUD PIPE CLUB","NEIGHBOURS HATE US"},{"NO BRAKES DINER","OPEN ALL NIGHT"},{"GRIT & SONS","WE FIX WHAT YOU BENT"}};
+static const char*BIG[8][2]={{GAME_NAME,"TONIGHT. NO RULES."},{"RATTLE TYRES","GRIP LIKE A GRUDGE"},{"HOLLER MOTOR OIL","KEEP IT LOUD"},{"SEVENTH GEAR","COFFEE STRONGER THAN YOU"},{"LOW SIDE LEATHERS","SLIDE IN STYLE"},{"LOUD PIPE CLUB","NEIGHBOURS HATE US"},{"NO BRAKES DINER","OPEN ALL NIGHT"},{"GRIT & SONS","WE FIX WHAT YOU BENT"}};
 static const char*WAY[4][2]={{"HARBOUR","OLD TOWN"},{"DOWNTOWN","MARKET ST"},{"DOCKS","AIRPORT"},{"RING ROAD","ALL ROUTES"}};
 static R4 shopR(int i){ return {(i%4)*.25f+.001f,(i/4)*96/2048.f+.001f,(i%4)*.25f+.249f,((i/4)*96+96)/2048.f-.001f}; } static R4 bladeR(int i){ return {i/16.f+.001f,.25f,i/16.f+.0615f,.4995f}; } static R4 bigR(int i){ return {(i%4)*.25f,(1024+(i/4)*256)/2048.f,(i%4)*.25f+.25f,(1280+(i/4)*256)/2048.f}; } static R4 wayR(int i){ return {i*.25f,.75f,i*.25f+.25f,.875f}; } static const R4 ARR={.001f,.876f,.124f,.999f}, ARL={.124f,.876f,.001f,.999f};
 id<MTLTexture> paintNeon(id<MTLDevice> d,id<MTLCommandQueue> q,const std::string&root){

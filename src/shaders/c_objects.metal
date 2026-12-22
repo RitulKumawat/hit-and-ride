@@ -22,14 +22,30 @@ fragment void sh_fs(ShO v [[stage_in]], texture2d<float> B [[texture(0)]]) { if(
 static float3 tipped(float3 N,float3 w,float2 uv,float3 n){ float3 dp1=dfdx(w),dp2=dfdy(w); float2 d1=dfdx(uv),d2=dfdy(uv); float3 q2=cross(dp2,N),q1=cross(N,dp1), T=q2*d1.x+q1*d2.x, Bt=q2*d1.y+q1*d2.y; float im=rsqrt(max(max(dot(T,T),dot(Bt,Bt)),1e-20f)); return normalize(T*im*n.x+Bt*im*n.y+N*n.z); }
 static float edgeAt(float x,float w,float s){ return smoothstep(w+s,w-s,fabs(x)); }
 // one-piece racing suit, painted and stitched by position on the body (centimetres, arms out sideways)
-static void leathers(float3 p,constant Obj&ob,thread float3&c,thread float3&N,thread float&rough,thread float&coat) {
-    float ax=fabs(p.x); bool arm=ax>20&&p.y>120, glove=ax>69, boot=p.y<=27; float3 blk=float3(.016), A=ob.tint.rgb, B=ob.tint2.rgb; c=blk; rough=.47f; coat=0; float aa=max(fwidth(p.x)+fwidth(p.y),.05f), h=0, soft=1;
+// boots, cuffs, plates and hump: they are parts of their own (kind 20 and up)
+static void gear(float3 p,int kind,constant Obj&ob,float3 mark,float num,thread float3&c,thread float3&N,thread float&rough,thread float&coat) {
+    float ax=fabs(p.x), aa=max(fwidth(p.x)+fwidth(p.y)+fwidth(p.z),.05f), h=0; float3 blk=float3(.016), A=ob.tint.rgb, B=ob.tint2.rgb; auto bump=[&](float x,float w){ h+=smoothstep(w+aa*.5f,0.f,fabs(x)); };
+    if(kind==20){ c=blk*1.15f; rough=.40f; coat=.10f; float cz=mix(-3.3f,-4.4f,saturate((p.y-9)/14)); bump(p.y-14.5f,.35f); bump(p.y-30.5f,.35f); if(p.z<cz-1) bump(ax-14.3f,.3f); if(p.y>8.5f&&p.y<13.5f&&p.z>1) h+=.8f*smoothstep(.30f,.05f,fabs(fract(p.y/1.25f)-.5f))*smoothstep(.5f,.1f,aa);
+        if(p.y>33.0f){ c=B; rough=.5f; } if(p.z>7&&p.y<5.6f&&p.y>.9f&&fabs(ax-17)>3.4f){ c=blk*5; rough=.32f; coat=.3f; } if(p.y>1.0f&&p.y<1.7f){ c=A; } if(p.y<=1.0f){ c=float3(.028); rough=.88f; coat=0; h+=.7f*step(.55f,fract(p.z/1.5f))*smoothstep(.6f,.15f,aa); } }
+    else if(kind==21){ c=blk*1.2f; rough=.5f; coat=0; float e=ax-58; if(e>1.0f&&e<4.6f) c=A; if(e>4.6f&&e<5.4f) c=B; bump(e-1.0f,.25f); bump(e-5.4f,.25f); bump(e-9.5f,.3f); }
+    else if(kind==23){ bool rim=ax>6.3f||p.y>149.5f||p.y<118; c=rim?A:blk*1.6f; rough=.33f; coat=.25f; bump(max(ax-6.3f,max(p.y-149.5f,118-p.y)),.35f); c=mix(c,mark,num); }
+    else { c=kind==24?A:blk*2.6f; rough=.27f; coat=.55f; if(kind==24&&ax<30){ float s=p.y>100?p.z+3:p.y>40?p.y-50.5f:p.y-24.5f, w=p.y>100?1.0f:.9f; c=mix(c,B,smoothstep(w+aa,w-aa,fabs(s))); } }
+    c*=1-.72f*saturate(h); rough=mix(rough,.7f,saturate(h)); float gr=vnoise(p.x*7+p.z*5,p.y*7+p.z*3); rough+=.10f*(gr-.5f); c*=.93f+.14f*vnoise(p.x*.35f+p.z*.4f,p.y*.35f);
+}
+static void leathers(float3 p,int kind,texture2d<float> T,constant Obj&ob,thread float3&c,thread float3&N,thread float&rough,thread float&coat) {
+    // name on the lower back, number on the hump: one row of the picture for every rider
+    const float row=ob.pad-1, rows=T.get_height()/128.f; float3 mark=lum(ob.tint2.rgb)>max(.12f,lum(ob.tint.rgb))?ob.tint2.rgb:lum(ob.tint.rgb)>.05f?ob.tint.rgb:float3(.62f); float2 nu=float2((10.4f-p.x)/20.8f,(109.7f-p.y)/6.4f), hu=float2((5.9f-p.x)/11.8f,(145.5f-p.y)/16.5f); float2 cl=saturate(nu), ch=saturate(hu); float2 u0=float2(cl.x*.75f,(row+cl.y)/rows), u1=float2(.8f+ch.x*.2f,(row+ch.y)/rows);
+    float name=T.sample(smpT,u0,gradient2d(dfdx(p.xy)*float2(-.75f/20.8f,-1/(6.4f*rows)),dfdy(p.xy)*float2(-.75f/20.8f,-1/(6.4f*rows)))).r*float(p.z<-2&&row>=0&&all(nu==cl)), num=T.sample(smpT,u1,gradient2d(dfdx(p.xy)*float2(-.2f/11.8f,-1/(16.5f*rows)),dfdy(p.xy)*float2(-.2f/11.8f,-1/(16.5f*rows)))).r*float(row>=0&&all(hu==ch));
+    if(kind>=20){ gear(p,kind,ob,mark,num,c,N,rough,coat); return; }
+    float ax=fabs(p.x); bool arm=ax>20&&p.y>120, glove=ax>69, boot=false; float3 blk=float3(.016), A=ob.tint.rgb, B=ob.tint2.rgb; c=blk; rough=.47f; coat=0; float aa=max(fwidth(p.x)+fwidth(p.y),.05f), h=0, soft=1;
     auto bump=[&](float x,float w){ h+=smoothstep(w,0.f,fabs(x)); };
     if(!arm&&p.y>98){ float v=p.y-128-ax*.55f; c=mix(c,B,edgeAt(v,7.6f,aa)); c=mix(c,A,edgeAt(v,6.2f,aa)); if(p.y>137+ax*.2f) c=mix(c,A,.95f); if(p.z<0&&ax<7.5f&&p.y>118){ c=blk*1.3f; rough=.38f; soft=.2f; } bump(v-7.6f,.35f); bump(ax-7.5f,p.z<0?.4f:.01f); bump(ax,p.z>0?.35f:.01f); if(p.z>0&&ax<.55f){ c=float3(.35); rough=.35f; } }
     if(arm){ float b=ax-34; c=mix(c,B,edgeAt(b,5.2f,aa)); c=mix(c,A,edgeAt(b,3.8f,aa)); bump(b-5.2f,.35f); bump(b+5.2f,.35f); float el=ax-47; if(p.z<1&&fabs(el)<6){ c=mix(c,blk*2.2f,.9f); rough=.36f; soft=.15f; bump(fabs(el)-6,.4f); } bump(ax-61,.4f); }
     if(glove){ c=blk*1.2f; rough=.55f; float k=ax-70.5f; bump(k,.5f); if(fabs(k)<1.6f) c=A; if(ax>77&&p.y>136){ c=blk*3; rough=.25f; soft=.1f; } }
     if(p.y<98&&!boot){ float sx=edgeAt(p.z+1,2.6f,aa)*step(9.f,ax)*step(56.f,p.y); c=mix(c,A,sx); bump(fabs(p.z+1)-2.6f,.3f*step(9.f,ax)); float2 kq=float2(p.y-50,(ax-9.5f)*1.3f); float kn=length(kq)-7.5f; if(p.z>1){ if(kn<0){ c=blk*1.8f; rough=.34f; soft=.15f; } bump(kn,.45f); } bump(p.y-97,.5f); if(p.y>78&&p.z<-3){ c=blk*.9f; rough=.62f; } }
     if(boot){ c=blk*.9f; rough=.30f; coat=.15f; bump(p.y-26,.6f); bump(p.y-17,.35f); if(p.y>9&&p.y<23&&p.z>2) { c=A; } if(p.y<2.2f){ c=blk*.6f; rough=.8f; coat=0; } }
+    if(!arm&&p.z<0&&p.y>84&&p.y<100&&p.y>86) h+=.55f*smoothstep(.32f,.05f,fabs(fract(p.y/1.3f)-.5f))*smoothstep(.55f,.12f,aa)*step(ax,11.f);          // the stretch panel above the seat
+    c=mix(c,mark,name); if(name>.5f) rough=.42f;
     // wrinkles where leather folds: finer round elbows, knees and waist
     float fold=arm?smoothstep(14.f,2.f,fabs(ax-47))+.35f:smoothstep(16.f,3.f,fabs(p.y-54))+smoothstep(14.f,2.f,fabs(p.y-101))*.9f+.30f; float e=.45f; float3 q=arm?p.yxz*float3(.20f,.42f,.20f):p*float3(.20f,.42f,.20f);
     auto W=[&](float3 z){ return vnoise(z.x+z.z*1.3f,z.y+z.z*.3f)+.42f*vnoise(z.x*2.1f-z.z*2,z.y*2.3f+5); }; float w0=W(q); float3 g=float3(W(q+float3(e,0,0))-w0,W(q+float3(0,e,0))-w0,W(q+float3(0,0,e))-w0)/e; if(arm) g=g.yxz; N=normalize(N-.115f*fold*soft*g);
@@ -50,7 +66,7 @@ fragment GB mesh_fs(VO v [[stage_in]], bool front [[front_facing]], constant Fra
     if((ob.tex&1)&&!own){ float4 s=B.sample(smpR,v.uv,bias(ob.kind==2?lb-.7f:lb)); if(ob.kind==2){ trans=.6f; } if(LEAFY&&s.a<(ob.kind==2?.35f:.5f)) discard_fragment(); c*=s.rgb; }
     if((ob.tex&4)&&!own){ float3 m=M.sample(smpR,v.uv,bias(lb)).rgb; ao=ob.kind==3||(ob.tex&8)?1:m.r; rough=m.g; metal=m.b; }
     if((ob.tex&2)&&!own) N=tipped(N,v.w,v.uv,Nt.sample(smpR,v.uv,bias(lb)).rgb*2-1);
-    if(ob.kind==1) leathers(v.b,ob,c,N,rough,coat);
+    if(ob.kind==1) leathers(v.b,int(v.mr.w*255+.5f),B,ob,c,N,rough,coat);
     if(ob.kind==6&&v.mr.w<.5f) worn(v.w,normalize(v.n),metal,c,N,rough);
     if(ob.kind==3){ float l=lum(c); c=mix(c,ob.tint.rgb*(.35f+l*3),smoothstep(.02f,.06f,l)*.0f); }
     if(v.mr.w>.99f&&(ob.kind==0||ob.kind==6)){ type=1; coat=v.mr.z*(ob.kind==0?1-.93f*ob.tint2.y:1); if(c.r>c.g*6){ float st=smoothstep(.25f,.5f,fabs(fract(v.b.y*70)-.5f)*2); coat*=(.35f+1.5f*ob.tint2.x)*(.45f+.55f*st); } }                          // a lamp: its brightness travels in the coat channel

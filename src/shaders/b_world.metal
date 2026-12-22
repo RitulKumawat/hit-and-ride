@@ -112,11 +112,16 @@ fragment GB road_fs(RO v [[stage_in]], constant Frame&f [[buffer(0)]], array<tex
 vertex TO water_vs(uint id [[vertex_id]], constant Frame&f [[buffer(0)]]) { float2 q=float2((0x32>>id)&1,(0x2C>>id)&1)*2-1; float3 w=float3(f.eye.x+q.x*14000,0,f.eye.z+q.y*14000); return {f.viewProj*float4(w,1),w}; }
 fragment GB water_fs(TO v [[stage_in]], constant Frame&f [[buffer(0)]], texture2d<float> H [[texture(0)]], texture2d<float> Wv [[texture(1)]], texture2d<float> Nz [[texture(2)]]) {
     float3 w=v.w; float dist=distance(w,f.eye.xyz), t=f.eye.w, calm=f.roadc.z==COAST?1.f:.45f; float2 p=w.xz;
-    float2 g=Wv.sample(smpR,p/83+float2(.010f,.006f)*t).xy*.9f+Wv.sample(smpR,float2(p.y,-p.x)/29+float2(-.017f,.021f)*t).xy*.75f+Wv.sample(smpR,p/7.1f+float2(.05f,-.043f)*t).xy*.55f; g*=calm*mix(1.f,.55f,smoothstep(200.f,2500.f,dist)); float3 N=normalize(float3(-g.x,1,-g.y));
+    // four sizes of waves, each turned by its own odd angle so that the repeats never line up, in patches of rougher and calmer water
+    auto wave=[&](float an,float size,float2 drift){ const float2 k=float2(cos(an),sin(an)), q=float2(p.x*k.x-p.y*k.y,p.x*k.y+p.y*k.x), s=Wv.sample(smpR,q/size+drift*t).xy; return float2(s.x*k.x+s.y*k.y,s.y*k.x-s.x*k.y); };
+    const float far=smoothstep(120.f,1500.f,dist), gust=mix(.55f,1.40f,smoothstep(.36f,.64f,Nz.sample(smpR,p/690+t*.0007f).r*.6f+Nz.sample(smpR,float2(p.y,p.x)/210-t*.0011f).g*.4f));
+    float2 g=wave(.31f,83,float2(.010f,.006f))*.80f+wave(1.23f,37,float2(-.015f,.019f))*.70f+wave(-.69f,11.3f,float2(.041f,-.036f))*.50f+wave(2.17f,219,float2(.004f,-.003f))*.70f*far; g*=calm*gust*mix(1.f,.62f,far);
+    { const float2 to=normalize(f.eye.xz-p); g-=to*.15f*far; }                 // far away we see mostly the sides of the waves that face us: they mirror a higher, darker part of the sky
+    float3 N=normalize(float3(-g.x,1,-g.y));
     float deep=max(0.f,-landH(H,p,f,0)), n=Nz.sample(smpR,p/5.3f+t*.011f).r, n2=Nz.sample(smpR,p/1.7f-t*.02f).g, sw=.5f+.5f*sin(t*.7f+p.y*.03f+Nz.sample(smpR,p/90).r*14);
     float foam=smoothstep(1.7f+sw*1.3f,.15f,deep+(n-.5f)*2.2f)*smoothstep(.36f,.62f,n2*.6f+n*.45f)*smoothstep(9.f,2.f,deep)*calm; foam=max(foam,smoothstep(.40f,.62f,length(g)*.9f+n*.35f-.18f)*.35f*(calm>.9f));
     float3 c=mix(float3(.024,.085,.090),float3(.0045,.020,.032),saturate(deep/7)); c=mix(c,float3(.72,.74,.74),foam*.8f);
-    return {float4(sqrt(c),1),float4(N,mix(clamp(.055f+dist*.00006f,.055f,.20f),.8f,foam)),float4(0,0,0,.5f),motion(w,w,f)};
+    return {float4(sqrt(c),1),float4(N,mix(clamp(.060f+dist*.00016f,.060f,.36f),.8f,foam)),float4(0,0,0,.5f),motion(w,w,f)};
 }
 
 // ================= grass, planted by the GPU every frame, only where the camera looks

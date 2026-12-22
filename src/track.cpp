@@ -12,13 +12,13 @@ static float2 rightOf(float2 t){ return f2(t.y,-t.x); }
 const std::vector<TrackDef>& trackList(){
     static const std::vector<TrackDef> L={
         {"coast","LIGHTHOUSE LOOP","Coast road, sunset","Sea on one side, a wall of hills on the other.",COAST,2,11,5.6f,
-         "kloppenheim_06_puresky",3.93f,9.5f,{10.2f,5.9f,2.6f},1.12f,1.15f,.62f,0,{1.20f,.80f,.46f,.44f},1,1.35f,.74f,.80f,1,{"asphalt_02","withered_grass","rocky_trail","rock_face_03"}},
+         "kloppenheim_06_puresky",3.93f,9.5f,{10.2f,5.9f,2.6f},1.12f,1.15f,.62f,0,{1.20f,.80f,.46f,.44f},1,1.35f,.74f,.80f,1,{"asphalt_02","withered_grass","rocky_trail","rock_face_03"},.21f},
         {"desert","RED MESA","Canyon road, midday","Long straights, blind bends, warm rock.",DESERT,2,23,5.8f,
-         "kloofendal_48d_partly_cloudy_puresky",2.30f,38,{9.8f,8.8f,7.2f},.92f,.95f,.06f,0,{1,1,1,1.18f},.12f,1.15f,.80f,.85f,1.35f,{"asphalt_02","red_sand","cracked_red_ground","cliff_side"}},
+         "kloofendal_48d_partly_cloudy_puresky",2.30f,38,{9.8f,8.8f,7.2f},.92f,.95f,.06f,0,{1,1,1,1.18f},.12f,1.15f,.80f,.85f,1.35f,{"asphalt_02","red_sand","cracked_red_ground","cliff_side"},.36f},
         {"alpine","GLACIER PASS","Mountain pass, morning","Round the lake, up the hairpins, over the snow.",ALPINE,2,5,5.0f,
-         "table_mountain_1_puresky",3.95f,24,{9.6f,8.4f,6.9f},.98f,1.0f,.30f,0,{1.03f,1,.96f,2.5f},.80f,1.20f,1,.80f,2.7f,{"asphalt_02","forrest_ground_01","forest_ground_04","rock_08"}},
+         "table_mountain_1_puresky",3.95f,24,{9.6f,8.4f,6.9f},.98f,1.0f,.30f,0,{1.0f,1,1.0f,2.3f},.80f,1.20f,.72f,.80f,2.7f,{"asphalt_02","forrest_ground_01","forest_ground_04","rock_08"},.23f},
         {"city","NEON HARBOUR","City streets, night","Wet asphalt, neon light and no room for mistakes.",CITY,2,8,6.2f,
-         "qwantani_moon_noon_puresky",.6f,30,{.30f,.36f,.50f},1.55f,2.6f,1.0f,1,{1,1,1,.20f},.30f,1.0f,1,.85f,.20f,{"asphalt_02","concrete_pavement","concrete_floor_worn_001","rock_08"}},
+         "qwantani_moon_noon_puresky",.6f,30,{.30f,.36f,.50f},1.55f,2.6f,1.0f,1,{1,1,1,.20f},.30f,1.0f,1,.85f,.20f,{"asphalt_02","concrete_pavement","concrete_floor_worn_001","rock_08"},.075f},
     };
     return L;
 }
