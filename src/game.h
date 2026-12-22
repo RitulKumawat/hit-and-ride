@@ -1,0 +1,42 @@
+// The simulation. Pure C++, fixed 120 Hz step, no graphics.
+#pragma once
+#include "shared.h"
+#include <algorithm>
+constexpr float DT = 1.f/120, G = 9.81f;
+
+struct Input { float throttle=0, brake=0, steer=0; };
+
+struct Bike {                 // plain data, so a ride can be saved and replayed
+    float x=0, z=0, y=0;      // ground contact point
+    float yaw=0, lean=0, pitch=0, speed=0, steer=0, wheel=0, throttle=0, brake=0;
+};
+
+struct Game {
+    Bike p; float t=0;
+    void reset(){ p={}; p.z=20; p.x=road_x(p.z)+1.8f; p.yaw=atan(road_dx(p.z)); p.speed=0; t=0; }
+    static float mix(float a,float b,float k){ return a+(b-a)*k; }
+    void step(Input in){
+        t+=DT; Bike&b=p;
+        b.throttle=mix(b.throttle,in.throttle,1-exp(-DT*8)); b.brake=mix(b.brake,in.brake,1-exp(-DT*10));
+        // engine pull falls with speed, air drag grows with its square: about 235 km/h flat out
+        float acc = b.throttle*std::min(9.5f, 420.f/std::max(b.speed,8.f)) - b.brake*10.5f - 0.0016f*b.speed*b.speed - 0.25f;
+        b.speed=std::max(0.f,b.speed+acc*DT);
+        // a motorbike turns by leaning: turn rate = g tan(lean) / v
+        float maxLean = 0.92f*std::min(1.f,b.speed/14.f);
+        b.steer=mix(b.steer,in.steer,1-exp(-DT*6));
+        b.lean=mix(b.lean,b.steer*maxLean,1-exp(-DT*4.2f));
+        float yawRate = G*tan(b.lean)/std::max(b.speed,6.f) + in.steer*0.9f*std::max(0.f,1-b.speed/9.f)*(b.speed>0.3f);
+        b.yaw += yawRate*DT;
+        b.x += sin(b.yaw)*b.speed*DT; b.z += cos(b.yaw)*b.speed*DT;
+        b.pitch=mix(b.pitch,-(b.throttle*std::min(1.f,20/std::max(b.speed,10.f))*0.05f-b.brake*std::min(1.f,b.speed/10)*0.055f),1-exp(-DT*7));
+        b.wheel=fmod(b.wheel+b.speed*DT/0.31f,6.2831853f);
+    }
+    float lateral()const{ return (p.x-road_x(p.z))*cos(atan(road_dx(p.z))); }
+    // a rider that follows its lane: used for test shots and later for rivals
+    Input autopilot(float lane,float vmax)const{
+        float look=std::max(12.f,p.speed*0.75f), z=p.z+look*cos(p.yaw), th=atan(road_dx(z));
+        float tx=road_x(z)+lane/cos(th), want=atan2(tx-p.x,z-p.z), e=remainder(want-p.yaw,6.2831853f);
+        float rate=2*e*p.speed/look, lean=atan(rate*std::max(p.speed,6.f)/G);
+        Input i; i.steer=std::clamp(lean/0.92f,-1.f,1.f); i.throttle=p.speed<vmax?1:0.15f; i.brake=p.speed>vmax+3?0.6f:0; return i;
+    }
+};
