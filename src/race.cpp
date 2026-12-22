@@ -6,15 +6,16 @@ const std::vector<BikeSpec>& bikeList(){
     return L;
 }
 void Race::place(Body&k,float s,float d,float speed) const {
-    float3 p=trk->at(s,d); int g=k.gear,bk=k.bike; float pr=k.prog,w=k.wheel; int lap=k.lap; k={}; k.bike=bk; k.gear=g; k.lap=lap; k.wheel=w;
-    k.x=p.x; k.z=p.z; k.y=p.y; k.s=trk->wrapS(s); k.d=d; k.hint=trk->wrap(int(k.s/trk->ds)); k.yaw=trk->dir(k.hint); k.speed=speed; k.prog=pr;
+    float3 p=trk->at(s,d); const Body o=k; k={}; k.bike=o.bike; k.gear=o.gear; k.wheel=o.wheel; k.lap=o.lap; k.sect=o.sect; k.place=o.place; k.lapT0=o.lapT0; k.last=o.last; k.best=o.best; k.done=o.done;
+    k.x=p.x; k.z=p.z; k.y=p.y; k.s=trk->wrapS(s); k.d=d; k.hint=trk->wrap(int(k.s/trk->ds)); k.yaw=trk->dir(k.hint); k.speed=speed; k.prog=o.prog;
 }
-void Race::start(const Track&tr,int riders){
-    trk=&tr; t=0; events.clear(); b.assign(riders,{});
+void Race::start(const Track&tr,int riders,float wait){
+    trk=&tr; t=0; clock=-wait; laps=tr.def.laps; events.clear(); b.assign(riders,{});
     for(int i=0;i<riders;i++){ float back=8+6.5f*(i/2); b[i].bike=0; place(b[i],-back,i%2?-1.9f:1.9f,0); b[i].prog=-back; }
 }
 void Race::move(int i,const Input&in){
     Body&k=b[i]; const Track&T=*trk; const BikeSpec&B=bikeList()[k.bike]; const float H=T.def.half, v=k.speed;
+    if(clock<0){ k.throttle=mix(k.throttle,in.throttle,ease(9)); k.rpm=mix(k.rpm,.13f+.70f*in.throttle*(.86f+.14f*sinf(t*19+i)),ease(in.throttle>.1f?7:3)); k.brake=0; return; }          // on the grid: only the engine answers
     auto q=T.project(k.x,k.z,k.hint); float th=atan2f(lerpf(T.t[q.i].x,T.t[T.wrap(q.i+1)].x,.5f),lerpf(T.t[q.i].y,T.t[T.wrap(q.i+1)].y,.5f)), e=remainderf(k.yaw-th,6.2831853f), a=fabsf(q.d); k.off=sstep(H+.1f,H+2.2f,a);
     // engine, gears, brakes, air, hills
     const float top=B.top(); static const float gear[7]={0,.36f,.52f,.66f,.79f,.91f,1.06f}; float r=v/(top*gear[k.gear]); if(r>.97f&&k.gear<6&&in.throttle>.3f) k.gear++; else if(k.gear>1&&v<top*gear[k.gear-1]*.80f) k.gear--; r=v/(top*gear[k.gear]);
@@ -36,7 +37,9 @@ void Race::move(int i,const Input&in){
         float sg=side?1:-1, push=fabsf(n.d)-bar, in_=std::max(0.f,sg*sinf(e))*v; float2 rt=simd_make_float2(T.t[n.i].y,-T.t[n.i].x); k.x-=rt.x*sg*push; k.z-=rt.y*sg*push; n.d=sg*bar;
         if(sg*e>0) k.yaw=th-e*.15f; k.speed*=1-std::min(.4f,in_*.022f); k.speed=std::max(0.f,k.speed-3.5f*DT); k.steer*=.6f; if(in_>1.2f) events.push_back({HIT_RAIL,i,std::min(1.f,in_/14)}); }
     // progress round the lap
-    float step=n.s-k.s; if(step<-T.len/2) step+=T.len; if(step>T.len/2) step-=T.len; k.prog+=step; k.s=n.s; k.d=n.d; k.hint=n.i; k.lap=std::max(0,int(floorf(k.prog/T.len)));
+    float step=n.s-k.s; if(step<-T.len/2) step+=T.len; if(step>T.len/2) step-=T.len; k.prog+=step; k.s=n.s; k.d=n.d; k.hint=n.i; 
+    if(!k.done){ if(k.sect<2&&k.prog>=(k.lap+(k.sect+1)/3.f)*T.len){ k.sect++; events.push_back({SPLIT,i,clock-k.lapT0}); }
+        if(k.prog>=(k.lap+1)*T.len){ float at=clock-(k.prog-(k.lap+1)*T.len)/std::max(1.f,k.speed); k.last=at-k.lapT0; k.best=k.best>0?std::min(k.best,k.last):k.last; k.lapT0=at; k.lap++; k.sect=0; events.push_back({LAP,i,k.last}); if(laps>0&&k.lap>=laps){ k.done=at; events.push_back({FINISH,i,at}); } } }
     // wheels on the ground
     float sx=sinf(k.yaw)*.73f, sz=cosf(k.yaw)*.73f, hf=T.ground(k.x+sx,k.z+sz,T.project(k.x+sx,k.z+sz,n.i)), hr=T.ground(k.x-sx,k.z-sz,T.project(k.x-sx,k.z-sz,n.i)), g=(hf+hr)/2;
     k.grade=mix(k.grade,atan2f(hf-hr,1.46f),ease(14)); k.vy+=((g-k.y)*900-k.vy*46)*DT; k.y+=k.vy*DT; if(k.y<g-.06f){ k.y=g-.06f; k.vy=std::max(k.vy,0.f); } if(k.y>g+1.5f) k.y=g+1.5f;
@@ -44,7 +47,10 @@ void Race::move(int i,const Input&in){
     // lost in a field, facing the wrong way, or in the sea: put the bike back on the road
     bool lost=(fabsf(n.d)>H+2.5f&&k.speed<9)||fabsf(e)>1.9f; k.stuck=lost?k.stuck+DT:0; if(k.stuck>1.8f||fabsf(n.d)>55||k.y<.4f||in.reset){ place(k,k.s,std::clamp(k.d,-2.f,2.f),12); events.push_back({RESET,i,1}); }
 }
-void Race::step(const Input&p){ t+=DT; for(size_t i=0;i<b.size();i++) move(int(i),i?autopilot(int(i),99,99):p); }
+void Race::step(const Input&p){
+    float was=clock; t+=DT; clock+=DT; for(int k=1;k<=3;k++) if(was<-k&&clock>=-k) events.push_back({COUNT,-1,float(k)}); if(was<0&&clock>=0){ clock=0; events.push_back({GO,-1,1}); }
+    for(size_t i=0;i<b.size();i++) move(int(i),i||b[i].done?autopilot(int(i),99,b[i].done?24:99):p); rank(); }
+void Race::rank(){ const int n=int(b.size()); for(int i=0;i<n;i++){ int pl=1; for(int j=0;j<n;j++) if(j!=i){ const Body&x=b[j],&y=b[i]; bool ahead=x.done&&y.done?x.done<y.done:x.done?true:y.done?false:x.prog>y.prog||(x.prog==y.prog&&j<i); pl+=ahead; } b[i].place=pl; } }
 Input Race::autopilot(int i,float lane,float vmax) const {
     const Body&k=b[i]; const Track&T=*trk; float v=std::max(k.speed,5.f), look=6+v*.42f, tgt=lane>50?T.val(T.line,k.s+look):lane, eMax=lerpf(.44f,.16f,sstep(8,60,v));
     float cv=T.val(T.curv,k.s+v*.10f), want=atanf((tgt-k.d)/look)+cv*v*.20f/2.5f; Input in; in.steer=std::clamp(want/eMax,-1.f,1.f);

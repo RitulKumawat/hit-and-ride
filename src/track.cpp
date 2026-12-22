@@ -11,7 +11,7 @@ static float2 rightOf(float2 t){ return f2(t.y,-t.x); }
 
 const std::vector<TrackDef>& trackList(){
     static const std::vector<TrackDef> L={
-        {"coast","LIGHTHOUSE LOOP","Coast road, sunset","Sea on one side, a wall of hills on the other.",COAST,3,11,5.6f,
+        {"coast","LIGHTHOUSE LOOP","Coast road, sunset","Sea on one side, a wall of hills on the other.",COAST,2,11,5.6f,
          "kloppenheim_06_puresky",3.93f,9.5f,{10.2f,5.9f,2.6f},1.12f,1.15f,.62f,0,{1.20f,.80f,.46f,.44f},1,1.35f,.74f,.80f,{"asphalt_02","withered_grass","rocky_trail","rock_face_03"}},
     };
     return L;

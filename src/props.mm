@@ -13,7 +13,7 @@ struct R4 { float u0,v0,u1,v1; };
 static void board(Geo&o,float3 c,float w,float h,float3 right,float3 up,R4 r,u8x4 mr){ float3 n=normalize(cross(up,right))*-1; uint32_t b=uint32_t(o.v.size()); for(int k=0;k<4;k++){ float x=(k&1)-.5f,y=.5f-(k>>1); float3 p=c+right*(x*w)+up*(y*h); Vtx v={}; v.p={p.x,p.y,p.z}; v.n={n.x,n.y,n.z}; v.uv={k&1?r.u1:r.u0,k>>1?r.v1:r.v0}; v.col={255,255,255,255}; v.mr=mr; o.v.push_back(v);} uint32_t t[6]={b,b+1,b+2,b+1,b+3,b+2}; o.i.insert(o.i.end(),t,t+6); }
 
 // ---------------------------------------------------------------- signs and adverts (all our own names), painted once into one picture
-static const char*ADS[8][2]={{"RATTLE TYRES","GRIP LIKE A GRUDGE"},{"GRIT & SONS GARAGE","WE FIX WHAT YOU BENT"},{"HOLLER MOTOR OIL","KEEP IT LOUD"},{"NO BRAKES DINER","OPEN ALL NIGHT"},{"SEVENTH GEAR COFFEE","STRONGER THAN YOU"},{"LOUD PIPE CLUB","NEIGHBOURS HATE US"},{"LOW SIDE LEATHERS","SLIDE IN STYLE"},{"KNUCKLE MILE","THREE LAPS. NO RULES."}};
+static const char*ADS[8][2]={{"RATTLE TYRES","GRIP LIKE A GRUDGE"},{"GRIT & SONS GARAGE","WE FIX WHAT YOU BENT"},{"HOLLER MOTOR OIL","KEEP IT LOUD"},{"NO BRAKES DINER","OPEN ALL NIGHT"},{"SEVENTH GEAR COFFEE","STRONGER THAN YOU"},{"LOUD PIPE CLUB","NEIGHBOURS HATE US"},{"LOW SIDE LEATHERS","SLIDE IN STYLE"},{"KNUCKLE MILE","TWO LAPS. NO RULES."}};
 static R4 adRect(int i){ return {(i%2)*.5f,(256+(i/2)*256)/2048.f,(i%2)*.5f+.5f,(256+(i/2)*256+256)/2048.f}; }
 static const R4 BANNER={0,0,1,.125f}, CHEV_R={0,1280/2048.f,.125f,1536/2048.f}, CHEV_L={.125f,1280/2048.f,0,1536/2048.f}, BEND_R={.125f,1280/2048.f,.25f,1536/2048.f}, BEND_L={.25f,1280/2048.f,.125f,1536/2048.f};
 static id<MTLTexture> paintSigns(id<MTLDevice> d,id<MTLCommandQueue> q,const std::string&root){
