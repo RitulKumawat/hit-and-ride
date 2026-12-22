@@ -72,6 +72,7 @@ fragment GB mesh_fs(VO v [[stage_in]], bool front [[front_facing]], constant Fra
     if(v.mr.w>.99f&&(ob.kind==0||ob.kind==6)){ type=1; coat=v.mr.z*(ob.kind==0?1-.93f*ob.tint2.y:1); if(c.r>c.g*6){ float st=smoothstep(.25f,.5f,fabs(fract(v.b.y*70)-.5f)*2); coat*=(.35f+1.5f*ob.tint2.x)*(.45f+.55f*st); } }                          // a lamp: its brightness travels in the coat channel
     // very small shiny details would sparkle: soften them when they are smaller than a pixel
     float3 dn=fwidth(N); rough=sqrt(saturate(rough*rough+min(dot(dn,dn)*.25f,.12f)));
+    if(f.art.x>0) c=ob.kind==1||ob.kind==3||ob.tint2.z>.5f?float3(1,.09f,0):float3(0);
     return {float4(sqrt(saturate(c)),ao),float4(N,clamp(rough,.045f,1.f)),float4(metal,coat,trans,type),motion(v.w,v.pw,f)};
 }
 

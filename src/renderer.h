@@ -18,7 +18,7 @@ struct World {                    // everything that belongs to one track
     Track trk; Props props; FloraSet flora; std::vector<FloraDraw> floraDraws; id<MTLTexture> ground[8],land,landNrm,info,hill,sky,env,envD; id<MTLBuffer> roadVB,roadIB,lampB,lampCells; std::vector<int> roadAt[2]; float sunRot=0; float3 sunDir, sunSky;
 };
 struct Renderer {
-    id<MTLDevice> dev; id<MTLCommandQueue> q; int OW=0,OH=0,W=0,H=0,MW=0,MH=0; UI ui; Models models; CarModels cars; std::shared_ptr<World> w; float ss=.6f, ssMin=.42f, ssMax=.67f; float gpuMs=0;   // ss = how much smaller the picture is before upscaling
+    id<MTLDevice> dev; id<MTLCommandQueue> q; int OW=0,OH=0,W=0,H=0,MW=0,MH=0; UI ui; Models models; CarModels cars; std::shared_ptr<World> w; float ss=.6f, ssMin=.42f, ssMax=.67f; float gpuMs=0; bool drawing=false; float apart[2]={0,0};   // for films: only the triangles; bikes come apart from second .. to second ..   ss = how much smaller the picture is before upscaling
     void init(const std::string&root); void loadModels(); void resize(int outW,int outH,float ssMin,float ssMax); std::shared_ptr<World> build(const TrackDef&d,std::function<void(float,const char*)> progress=nullptr); void blank(id<MTLTexture> out,id<MTLCommandBuffer> cb);      // blank = only the menu, no world
     void render(const View&v,id<MTLTexture> out,id<MTLCommandBuffer> cb); void readStamps(); void printStamps(); float4 light() const { return *(float4*)meterB.contents; }      // PROFILE=1: how long each part of the frame takes
 private:

@@ -53,6 +53,7 @@ struct Frame {
     float4 lampSh;                 // which still lamps cast shadows of the riders (night only)
     float4 roof;                   // the covered stretch of the road: from, to (metres), brightness of the sky under it
     float4 roadc;                  // half width, length of the lap, biome, texture lod bias
+    float4 art;                    // x = 1: show only the triangles, as a drawing (for films about how it works)
 };
 struct Light { float4 posR; float4 col; float4 dir; };         // position + reach, colour, direction + cosine of the cone (-1 = all round)
 struct Obj { float4x4 model, prev; float4 tint, tint2; int32_t tex, kind, skinned, pad; };

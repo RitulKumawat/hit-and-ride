@@ -21,7 +21,7 @@ bool Game::onScreen(float3 p,float Wd,float2&at,float&far) const { float4x4 V=lo
 // ================================================================ pages
 void Game::draw(id<MTLTexture> out,id<MTLCommandBuffer> cb){
     UI&u=R.ui; u.begin(int(out.width),int(out.height)); if(page==LOADING||!R.w){ drawLoading(u); drawWipe(u); R.blank(out,cb); return; }
-    if(page==HOME) drawHome(u); else if(page==SHED) drawShed(u); else { if(page==RIDE) drawHud(u); if(page==PAUSED) drawPause(u); if(page==RESULT) drawResult(u); } drawToast(u); drawWipe(u);
+    if(plain) {} else if(page==HOME) drawHome(u); else if(page==SHED) drawShed(u); else { if(page==RIDE) drawHud(u); if(page==PAUSED) drawPause(u); if(page==RESULT) drawResult(u); } if(!plain) drawToast(u); drawWipe(u);
     View v; v.race=&seen(); v.looks=page==SHED?&shedLooks:&looks; v.bare=page==SHED; v.who=page==SHED?bike:0; v.sprites=&glow; v.lights=&lamps; v.cam=shot; v.t=t; v.rain=show.rain; v.cut=cut; v.black=page==HOME?dim:0; v.blur=page==PAUSED?.85f:page==RESULT&&!onTv()?.45f*smooth01((pageT-.3f)*1.5f):0; cut=false; R.render(v,out,cb); }
 static float title(UI&u,float x,float y,float w,float a=1){ return u.logo(x,y,w,W(a),O(a)); }          // x, y = top left corner; returns the height
 static std::string upper(std::string s){ for(char&c:s) c=toupper(c); return s; }

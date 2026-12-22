@@ -19,6 +19,7 @@ struct Game {
     std::function<bool(Race&)> replay;                                          // a saved ride instead of a live one: fills in the next 1/60 s
     Reel tv; bool tvFull=false; bool reel(const std::string&file,int most);       // the replay after the race; reel() = only that, from a saved ride (filming)
     bool taping() const { return page==RIDE||page==PAUSED||tail>0; }             // the ride is still being written down, a few seconds longer than the race
+    bool plain=false;       // no writing at all (filming)
     int cam=CHASE, first=-1, bike=-1, colour=-1; float t=0, pageT=0; uint32_t seed=0;               // first = the track to open with; bike = the one the player rides, colour = paint it (tests); seed 0 = a different race every time
     Game(Renderer&r,const std::string&rt):R(r),root(rt){}
     void start(); void jump(float s); void showRide(std::function<bool(Race&)> f,int laps,int paint){ ride(); replay=f; race.laps=laps?laps:race.laps; const Paint&p=paintList()[std::clamp(paint,0,int(paintList().size())-1)]; looks[0]={p.paint,p.suit,p.trim}; }      // for tests and filming
