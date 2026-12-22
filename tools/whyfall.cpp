@@ -1,0 +1,8 @@
+#include "person.h"
+#include <cstdlib>
+int main(int c,char**v){ int which=atoi(v[1]); Track T; { FILE*o=freopen("/dev/null","w",stderr); (void)o; } T.build(trackList()[which],"assets/cache",nullptr); int blow[2]={},blowWob[2]={},car=0,rail=0,riderNo=0,other=0; int blows=0; float mins=0,moodT=0,all=0; int byWeapon[8]={};
+ for(int seed=1;seed<=atoi(v[2]);seed++){ static Race r; r=Race(); r.mine=0; r.start(T,COP()+1,4,carsOn(T.def),seed); Person hu; hu.fights=true; hu.late=34; hu.every=12; hu.sloppy=.30f; hu.dare=.85f;
+  for(int i=0;i<6*60*120;i++){ Input in=hu.press(r); r.events.clear(); std::vector<float> hp; for(auto&b:r.b) hp.push_back(b.hp); r.step(in); for(int k=1;k<COP();k++){ all++; moodT+=r.mind[k].mood>0; }
+   for(auto&e:r.events){ if(e.kind==BLOW&&e.rider>0&&e.by>0) blows++; if(e.kind!=FELL||e.rider<1||e.rider>=COP()) continue; int why=0; float pw=0; for(auto&f:r.events) if(f.rider==e.rider){ if(f.kind==HIT_CAR) why=1; else if(f.kind==HIT_RAIL) why=2; else if(f.kind==BLOW){ why=3; pw=f.power; } else if(f.kind==BUMP) why=4; }
+     if(why==1) car++; else if(why==2) rail++; else if(why==3){ bool out=hp[e.rider]<.12f+pw*0+.15f; (out?blow:blowWob)[e.by==0?0:1]++; } else if(e.by>=0) riderNo++; else other++; } if(r.b[0].done) break; } mins+=r.t/60; }
+ printf("%-15s %.0f min: falls of rivals by car %d, rail %d | by a blow of the player %d (+%d while still strong), of another rival %d (+%d while still strong) | rider without blow %d, other %d | blows between rivals %.1f a minute, angry %.0f%% of the time\n",T.def.name.c_str(),mins,car,rail,blow[0],blowWob[0],blow[1],blowWob[1],riderNo,other,blows/mins,100*moodT/all); }

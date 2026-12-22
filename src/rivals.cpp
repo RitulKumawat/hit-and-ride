@@ -5,7 +5,7 @@ static float ease(float rate){ return 1-expf(-DT*rate); }
 
 Input Race::rival(int i){
     Body&k=b[i]; Mind&m=mind[i]; const Who&w=riderList()[k.who]; const Track&T=*trk; const float H=T.def.half, v=k.speed; const bool cop=i==COP();
-    if(clock<m.late&&!cop) return {}; m.rest-=DT; m.mood-=DT;
+    if(clock<m.late&&!cop) return {}; m.rest-=DT; m.mood-=DT; if(m.mood<=0&&m.mood+DT>0) m.rest=std::max(m.rest,5+9*rnd());          // after a fight: ride for a while
     // ten times a second: which part of the road is free?
     if((tick+i*5)%12==0){ float want=std::clamp(T.val(T.line,k.s+8+v*.50f)*.88f+m.habit*.8f,-H+.8f,H-.8f), best=1e9f, pick=k.d; m.gap=9;
         for(int c=0;c<=12;c++){ float d=-H+.75f+(2*H-1.5f)*c/12, cost=fabsf(d-want)*.30f+fabsf(d-k.d)*.20f, block=9;
@@ -13,14 +13,17 @@ Input Race::rival(int i){
             for(auto&o:car){ float g=gap(o.s,k.s), rel=v-o.way*o.v; if(g<-5||rel<=0) continue; float tt=std::max(0.f,g-4)/rel; if(tt>3.6f) continue; float q=fabsf(d-o.d); if(q<2.5f){ cost+=(2.8f-q)*11*(1-tt/3.9f); if(q<1.6f) block=std::min(block,tt); } }
             if(cost<best){ best=cost; pick=d; m.gap=block; } } m.lane=pick; }
     // the pace: his own skill, and a hand from the organisers so that the field stays together
-    float dp=b[0].prog-k.prog, f=.845f+.105f*w.skill+.075f*std::clamp(dp/200,0.f,1.f)+.09f*std::clamp((dp-250)/500,0.f,1.f)-.15f*std::clamp((-dp-4)/115,0.f,1.f)-.21f*std::clamp((-dp-119)/420,0.f,1.f), cap=99, lane=m.lane; if(b[0].done) f=.93f; if(cop) f=1.02f;
+    float dp=b[0].prog-k.prog, f=PACK.base+.105f*w.skill+PACK.ahead*std::clamp(dp/200,0.f,1.f)+.09f*std::clamp((dp-250)/500,0.f,1.f)-PACK.near*std::clamp((-dp-4)/115,0.f,1.f)-PACK.far*std::clamp((-dp-119)/420,0.f,1.f), cap=99, lane=m.lane; if(b[0].done) f=.93f; if(cop) f=1.02f;
+    // seconds until I meet a car, if I ride at this distance from the middle
+    auto meet=[&](float d){ float t=9; for(auto&o:car){ float g=gap(o.s,k.s), rel=v-o.way*o.v; if(g<0||rel<=.5f||fabsf(d-o.d)>1.65f) continue; t=std::min(t,std::max(0.f,g-4)/rel); } return t; };
     // somebody beside me?
     int foe=-1; float bd=1e9f; if(clock>4&&m.gap>1.6f) for(int j=0;j<int(b.size());j++) if(j!=i&&b[j].state==RIDING&&b[j].safe<=0&&!b[j].done&&(!cop||j==0)){ float g=gap(b[j].s,k.s), d=fabsf(b[j].d-k.d); if(fabsf(g)>(cop?26:9)||d>7) continue; float c=fabsf(g)+d*1.2f-(j==m.grudge?5:0)-(j==0?2.5f:0); if(c<bd){ bd=c; foe=j; } }
-    if(foe>=0){ if(m.mood<=0&&m.rest<=0){ if(rnd()<.25f+.65f*w.anger+(foe?0:.15f)||cop) m.mood=2+2.5f*rnd(); else m.rest=1+2*rnd(); }
-        if(m.mood>0){ const Body&o=b[foe]; float dd=o.d-k.d, g=gap(o.s,k.s), sd=dd>=0?1:-1; if(o.d+(-sd)*1.2f>H-.5f||o.d+(-sd)*1.2f<-H+.5f) sd=-sd; lane=std::clamp(o.d-sd*(k.weapon?1.45f:1.12f),-H+.4f,H-.4f); cap=std::max(8.f,o.speed+std::clamp(g*1.1f,-7.f,9.f)); f=std::max(f,.99f);
+    if(foe==0&&m.mood<=0) m.rest=std::min(m.rest,2.2f);          // but never too tired for us
+    if(foe>=0){ if(m.mood<=0&&m.rest<=0){ if(rnd()<(foe?.12f+.45f*w.anger:.40f+.65f*w.anger)||cop) m.mood=2+2.5f*rnd(); else m.rest=1+2*rnd(); }
+        if(m.mood>0){ const Body&o=b[foe]; float dd=o.d-k.d, g=gap(o.s,k.s), sd=dd>=0?1:-1; if(o.d+(-sd)*1.2f>H-.5f||o.d+(-sd)*1.2f<-H+.5f) sd=-sd; lane=std::clamp(o.d-sd*(k.weapon?1.45f:1.12f),-H+.4f,H-.4f); if(!cop&&std::min(meet(lane),meet((lane+k.d)/2))<2.4f) lane=m.lane; cap=std::max(8.f,o.speed+std::clamp(g*1.1f,-7.f,9.f)); f=std::max(f,.99f);
             if(fabsf(g)<1.25f&&fabsf(dd)<(k.weapon?1.9f:1.5f)&&k.cool<=0&&!k.act&&m.rest<=0){ if(strike(i,!k.weapon&&rnd()<.30f?2:1)) m.rest=(cop?1.5f:.9f)+(cop?1.f:2.2f)*(1.25f-w.anger)*rnd(); } } }
     if(m.grudge>=0&&m.mood<-6) m.grudge=-1;
-    Input in=autopilot(i,lane,cap,f); if(m.gap<1.1f){ in.brake=std::max(in.brake,.9f*(1.1f-m.gap)+.25f); in.throttle=0; } return in;
+    Input in=autopilot(i,lane,cap,f); float hit=std::min(m.gap,meet(k.d)+(fabsf(lane-k.d)>.5f?.35f:0)); if(hit<1.1f){ in.brake=std::max(in.brake,.9f*(1.1f-hit)+.25f); in.throttle=0; } return in;
 }
 
 // ================================================================ cars: they keep to their lane, brake for trouble, and are very solid
@@ -42,6 +45,6 @@ void Race::police(){
     const int i=COP(); Body&c=b[i]; Body&me=b[0]; if(clock<copAt||busted) return; if(me.done){ if(c.state==RIDING) c.state=AWAY; return; }
     if(c.state==AWAY){ if(copT<0||me.state!=RIDING||me.speed<15) return; int fl=c.falls; place(c,me.s-95,0,me.speed+6); c.falls=fl; c.weapon=BATON; c.hp=1.25f; c.prog=me.prog-95; c.state=RIDING; copT=0; mind[i]={}; mind[i].rest=1.5f; events.push_back({SIREN,i,1}); return; }
     copT+=DT; float g=gap(me.s,c.s), far=fabsf(g); if(c.falls>0&&c.state!=RIDING&&c.stateT>3){ c.state=AWAY; copT=-1; copAt=1e9f; return; }          // knocked off: he has had enough for today
-    if(far>420||copT>50){ c.state=AWAY; copT=0; copAt=clock+55+35*rnd(); return; }
-    float3 p=focus(0); float d=hypotf(p.x-c.x,p.z-c.z); if(c.state==RIDING&&me.state!=RIDING&&me.state!=AWAY){ if(g>-12){ float most=sqrtf(2*8.5f*std::max(0.f,g-3)); if(c.speed>most) c.speed=std::max(most,c.speed-17*DT); } if(d<13&&c.speed<9){ caught+=DT; if(caught>ARREST){ busted=true; events.push_back({BUSTED,0,1}); } } else caught=std::max(0.f,caught-DT); }
+    if(far>420||copT>PACK.chase){ c.state=AWAY; copT=0; copAt=clock+PACK.every+35*rnd(); return; }
+    float3 p=focus(0); float d=hypotf(p.x-c.x,p.z-c.z); if(c.state==RIDING&&me.state!=RIDING&&me.state!=AWAY){ if(g>-12){ float most=sqrtf(2*8.5f*std::max(0.f,g-3)); if(c.speed>most) c.speed=std::max(most,c.speed-17*DT); } if(d<13&&c.speed<9){ caught+=DT; if(caught>PACK.arrest){ busted=true; events.push_back({BUSTED,0,1}); } } else caught=std::max(0.f,caught-DT); }
     if(c.state==RIDING&&me.state==RIDING&&fabsf(me.speed)<3&&d<8){ caught+=DT; if(caught>1.6f){ busted=true; events.push_back({BUSTED,0,1}); } } else if(me.state==RIDING) caught=0; }

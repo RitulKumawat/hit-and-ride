@@ -2,10 +2,10 @@
 #include "race.h"
 const std::vector<BikeSpec>& bikeList(){
     static const std::vector<BikeSpec> L={      // model, engine | pull, power, drag, brakes, lean | quick, tough, soft ground | lamps | grips, hips, feet, back, toes
-        {"naked","VANDAL 900","Street triple","Does everything well and nothing politely.",0,0, 9.5f,452,.00160f,10.5f,.93f, 1,1,1, {0,.920f,.635f},{0,.897f,-.862f}, {}},
+        {"naked","BACKTALK 900","Street triple","Does everything well and nothing politely.",0,0, 9.5f,452,.00160f,10.5f,.93f, 1,1,1, {0,.920f,.635f},{0,.897f,-.862f}, {}},
         {"sport","ICEPICK 1000","Superbike","Fastest thing here. Hates corners taken late, and grass.",1,1, 10.4f,640,.00132f,11.3f,.97f, .88f,.84f,1.35f, {.105f,.742f,.800f},{0,.917f,-.802f}, {{31,94.5f,38.5f},{0,92,-34},{25,43,-33},.62f,-.42f}},
         {"cruiser","HEARSE 1800","V-twin cruiser","Slow to turn and very hard to knock over.",2,2, 8.2f,330,.00200f,9.0f,.84f, .80f,1.60f,1.10f, {0,.856f,.560f},{0,.625f,-1.075f}, {{31,95.5f,29},{0,77.5f,-44},{25,28.5f,15},.27f,.30f}},
-        {"scrambler","MUDLARK 700","Scrambler","The grass is a shortcut.",3,3, 9.0f,385,.00196f,9.8f,.90f, 1.12f,1.05f,.30f, {0,.871f,.567f},{0,.846f,-.682f}, {{32.5f,106,26},{0,96,-30},{24,37.5f,-29},.22f,-.42f}},
+        {"scrambler","SCAPEGOAT 700","Scrambler","The grass is a shortcut.",3,3, 9.0f,385,.00196f,9.8f,.90f, 1.12f,1.05f,.30f, {0,.871f,.567f},{0,.846f,-.682f}, {{32.5f,106,26},{0,96,-30},{24,37.5f,-29},.22f,-.42f}},
         {"nineteen","NINETEEN 500","Single cylinder","Weighs nothing. Turns like a thought.",4,4, 8.8f,365,.00182f,9.8f,1.00f, 1.28f,.90f,.95f, {0,.879f,.588f},{0,.665f,-.763f}, {{31,103,22},{0,88.5f,-33},{23,36,-21},.27f,-.42f}},
         {"patrol","PATROL","",  "",2,2, 9.5f,452,.00160f,10.5f,.93f, 1,1,1, {0,.856f,.560f},{0,.625f,-1.075f}, {{31,95.5f,29},{0,77.5f,-44},{25,28.5f,15},.27f,.30f}},
     };

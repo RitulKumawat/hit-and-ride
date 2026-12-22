@@ -4,10 +4,11 @@
 #include "math.h"
 #include <algorithm>
 #include <cstdio>
-constexpr float DT=1.f/120, G=9.81f; constexpr float ARREST=3.8f;          // ARREST = seconds on foot next to a policeman
+constexpr float DT=1.f/120, G=9.81f; 
 
 struct Input { float throttle=0, brake=0, steer=0; bool reset=false, hit=false, kick=false, manual=false; };      // manual = a person is steering: nothing helps along
 struct Feel { float up=2.2f, back=8.0f, flip=9.0f, curve=.40f, roll0=13, roll1=8.0f, tight=4.0f; }; extern Feel FEEL;                // how the bars answer to a key: how fast they turn, come back, change sides
+struct Pack { float base=.73f, near=.17f, far=.24f, ahead=.06f, first=65, every=90, chase=38, arrest=5.5f; }; extern Pack PACK;    // how fast the others ride, how much they wait for us, how often the police comes and how long it takes to be arrested (seconds)
 
 constexpr float SHARP=2.4f;        // our bikes turn this much harder than real ones at the same angle: 30 degrees are enough for the tightest bend
 
