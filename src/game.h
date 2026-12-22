@@ -34,6 +34,9 @@ struct Game {
         float sx=sin(b.yaw)*.73f, sz=cos(b.yaw)*.73f, hf=ground(b.x+sx,b.z+sz), hr=ground(b.x-sx,b.z-sz), want=(hf+hr)/2;
         b.grade=mix(b.grade,atan2(hf-hr,1.46f),1-exp(-DT*14)); b.vy+=((want-b.y)*900-b.vy*46)*DT; b.y+=b.vy*DT; if(b.y<want-.06f){ b.y=want-.06f; b.vy=std::max(b.vy,0.f); }
         float off=sstep(5.3f,7.f,std::abs(road_d(b.x,b.z))); b.speed-=off*b.speed*.55f*DT; b.speed=std::max(0.f,b.speed-sin(b.grade)*G*DT);
+        // the crash barrier is solid; the sea is not
+        float d=road_d(b.x,b.z); if(d>5.75f&&d<6.6f&&has_rail(int(floorf(b.z/100)))){ float th=atan(road_dx(b.z)), push=d-5.75f; b.x-=cos(th)*push; b.z+=sin(th)*push; float hit=std::max(0.f,remainder(b.yaw-th,6.2831853f)); b.yaw=th-hit*.25f; b.speed*=1-std::min(.5f,hit*1.2f); b.steer*=.5f; }
+        if(b.y<.4f){ float z=b.z; b={}; b.z=z; b.x=road_x(z)+1.8f; b.y=road_y(z); b.yaw=atan(road_dx(z)); }
         b.wheel=fmod(b.wheel+b.speed*DT/0.31f,6.2831853f);
     }
     static float ground(float x,float z){ return terrain(x,z,9); }

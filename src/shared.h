@@ -48,6 +48,8 @@ FN float terrain(float x,float z,int oct){
     return h - .16f*sstep(5.4f,7.0f,a);
 }
 
+FN bool has_rail(int chunk){ return h01(chunk,3)>.35f; }                      // crash barrier on the sea side of this 100 m
+
 struct Vtx { pf3 p, n; pf2 uv; u8x4 col, mr, jn, wt; };       // mr = metal, rough, clear coat, kind
 struct Frame {
     float4x4 viewProj, viewProjNJ, prevViewProjNJ, invViewProj, shadow[3];

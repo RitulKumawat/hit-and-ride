@@ -48,12 +48,13 @@ fragment GB terrain_fs(VO v [[stage_in]], constant Frame&f [[buffer(0)]], array<
     float macro=fbm(w.x*.021f,w.z*.021f,3), med=fbm(w.x*.19f+4,w.z*.19f,3); GB o;
     float2 p=w.xz; if(N.y<.72f){ float3 k=fabs(N); p=k.x>k.z?w.zy:w.xy; }
     // grass, earth, rock; two scales of each so the pattern doesn't repeat
-    Mat gr=layer(T[3],T[4],T[5],p*.31f), g2=layer(T[3],T[4],T[5],p*.047f+.37f); gr.a=mix(gr.a,g2.a,.45f);
-    gr.a=mix(gr.a*float3(1.35,1.12,.62),gr.a*float3(1.75,1.32,.66),saturate(.5f+macro*2.2f));                 // late-summer grass
-    Mat ea=layer(T[6],T[7],T[8],p*.27f), e2=layer(T[6],T[7],T[8],p*.039f+.2f); ea.a=mix(ea.a,e2.a,.45f)*float3(1,.93,.84);
-    Mat ro=layer(T[9],T[10],T[11],p*.12f), r2=layer(T[9],T[10],T[11],p*.021f); ro.a=mix(ro.a,r2.a,.5f)*float3(.92,.88,.82); ro.n=ro.n+r2.n*float3(1,1,0);
-    float slope=1-N.y; Mat m=mixm(gr,ea,saturate(smoothstep(.10f,.24f,slope+med*.18f)+smoothstep(9.f,5.6f,a+med*3)*.95f));
-    m=mixm(m,ro,smoothstep(.26f,.42f,slope+med*.12f)); 
+    Mat gr=layer(T[3],T[4],T[5],p*.31f), g2=layer(T[3],T[4],T[5],p*.047f+.37f); float far=mix(.45f,.92f,smoothstep(40.f,320.f,dist)); gr.a=mix(gr.a,g2.a,far);
+    gr.a=mix(gr.a*float3(1.28,1.12,.70),gr.a*float3(1.55,1.27,.76),saturate(.5f+macro*2.2f));                 // late-summer grass
+    Mat ea=layer(T[6],T[7],T[8],p*.27f), e2=layer(T[6],T[7],T[8],p*.039f+.2f); ea.a=mix(ea.a,e2.a,far); ea.a=mix(ea.a,float3(dot(ea.a,float3(.4,.4,.2))),.55f)*float3(1.12,1.0,.80);
+    Mat ro=layer(T[9],T[10],T[11],p*.12f), r2=layer(T[9],T[10],T[11],p*.021f); ro.a=mix(ro.a,r2.a,far); ro.a=mix(ro.a,float3(dot(ro.a,float3(.3,.5,.2))),.8f)*float3(1.22,1.08,.90); ro.n=ro.n+r2.n*float3(1,1,0);
+    float slope=1-N.y; Mat m=mixm(gr,ea,saturate(smoothstep(.24f,.50f,slope+med*.30f+macro*.15f)*.8f+smoothstep(9.f,5.6f,a+med*3)*.95f));
+    m=mixm(m,ro,smoothstep(.36f,.52f,slope+med*.14f)); 
+    { float sc=smoothstep(.60f,.70f,vnoise(w.x*.23f,w.z*.23f)*.6f+vnoise(w.x*.05f+3,w.z*.05f)*.45f)*smoothstep(12.f,40.f,a)*smoothstep(60.f,170.f,dist)*smoothstep(.45f,.3f,slope); m.a=mix(m.a,float3(.085,.088,.038)*(0.7f+.8f*vnoise(w.x*.9f,w.z*.9f)),sc*.8f); }   // scrub, seen from far away
     float shore=smoothstep(4.5f,1.2f,w.y+macro*3); m.a=mix(m.a,mix(float3(.50,.41,.29),float3(.21,.165,.115),smoothstep(1.1f,.25f,w.y)),shore*smoothstep(.45f,.2f,slope)); m.r=mix(m.r,mix(.95f,.35f,smoothstep(.9f,.2f,w.y)),shore); 
     float coat=0;
     float edge=ROAD_HALF+(vnoise(w.z*2.1f,1)-.5f)*.35f+(vnoise(w.z*9,5)-.5f)*.16f, road=smoothstep(edge+.05f,edge-.05f,a);
@@ -87,17 +88,21 @@ fragment GB water_fs(VO v [[stage_in]], constant Frame&f [[buffer(0)]]) {
 
 // ================= grass blades, grown on the GPU
 struct GrassU { float2 centre; float cell; int side; float hgt, wid; float inner, outer; };
-vertex VO grass_vs(uint id [[vertex_id]], uint in [[instance_id]], constant Frame&f [[buffer(0)]], constant GrassU&u [[buffer(1)]]) {
-    VO o={}; o.pos=float4(0,0,-1,1); int gx=int(in)%u.side, gz=int(in)/u.side; int2 c=int2(floor(u.centre/u.cell))+int2(gx,gz)-u.side/2;
-    float r0=h01(c.x,c.y), r1=h01(c.x+7919,c.y), r2=h01(c.x,c.y+104729), r3=h01(c.x+31,c.y+977); float2 p=(float2(c)+float2(r0,r1))*u.cell; float dc=distance(p,f.eye.xz);
-    if(dc<u.inner||dc>u.outer) return o; float d=fabs(road_d(p.x,p.y)); float n=vnoise(p.x*.33f,p.y*.33f), n2=vnoise(p.x*.06f+5,p.y*.06f);
-    if(d<5.75f+r2*.9f+n*.7f) return o; float dens=smoothstep(.22f,.62f,n*.6f+n2*.5f)*smoothstep(5.5f,8.5f,d)+.10f; if(r3>dens) return o;
-    float y=terrain(p.x,p.y,7); if(y<2.6f) return o; float sl=fabs(terrain(p.x+.8f,p.y,5)-terrain(p.x-.8f,p.y,5)); if(sl>1.5f) return o;
-    float H=u.hgt*(.45f+.75f*r2)*(.55f+.9f*n2)*smoothstep(u.outer,u.outer*.8f,dc)*smoothstep(5.5f,8.f,d+.9f); float k=float(id/2)/3; float side=(id&1)?1:-1; if(id==6){ k=1; side=0; }
-    float an=r1*6.283f; float3 rt=float3(cos(an),0,sin(an)), fw=float3(-rt.z,0,rt.x); float t=f.eye.w; float gust=vnoise(p.x*.09f+t*1.1f,p.y*.09f+t*.5f), sway=(gust-.35f)*.55f+sin(t*5+r0*30)*.05f;
-    float bend=(.15f+.5f*r3); float3 P=float3(p.x,y,p.y)+rt*side*u.wid*(1-k*.75f)+fw*bend*H*k*k+float3(.8,0,.35)*sway*H*k*k; P.y+=H*k*(1-.25f*bend*k);
-    float3 N=normalize(float3(0,1,0)*.75f+fw*-.35f+rt*side*.45f); o.pos=f.viewProj*float4(P,1); o.w=P; o.n=N; o.cur=f.viewProjNJ*float4(P,1); o.prv=f.prevViewProjNJ*float4(P,1); o.uv=float2(side,k);
-    float3 dry=mix(float3(.60,.45,.20),float3(.42,.36,.13),saturate(n2*1.6f-.4f)); dry=mix(dry,float3(.23,.27,.075),step(.80f,r0)); o.col=float4(dry*(.30f+.85f*k)*(.75f+.5f*r2),1); o.fade=mix(.35f,1.f,k); return o;
+struct Blade { packed_float3 p; float H; float wid, r0, r1, n2; };
+kernel void grass_place(uint2 g [[thread_position_in_grid]], constant Frame&f [[buffer(0)]], constant GrassU&u [[buffer(1)]], device Blade*B [[buffer(2)]], device atomic_uint*args [[buffer(3)]], constant uint&cap [[buffer(4)]]) {
+    int2 c=int2(floor(u.centre/u.cell))+int2(g)-u.side/2; float r0=h01(c.x,c.y), r1=h01(c.x+7919,c.y); float2 p=(float2(c)+float2(r0,r1))*u.cell; float dc=distance(p,f.eye.xz); if(dc<u.inner||dc>u.outer) return;
+    float4 q=f.viewProjNJ*float4(p.x,f.eye.y-1,p.y,1); if(q.w<.2f&&dc>3) return; if(dc>3&&fabs(q.x)>q.w*1.08f+1) return;
+    float d=fabs(road_d(p.x,p.y)), n=vnoise(p.x*.33f,p.y*.33f), n2=vnoise(p.x*.06f+5,p.y*.06f), r2=h01(c.x,c.y+104729), r3=h01(c.x+31,c.y+977); if(d<5.75f+r2*.9f+n*.7f) return;
+    float dens=smoothstep(.20f,.58f,n*.6f+n2*.5f)*smoothstep(5.5f,8.5f,d)+.12f; if(r3>dens) return;
+    float y=terrain(p.x,p.y,8); if(y<2.6f) return; float sl=fabs(terrain(p.x+.8f,p.y,5)-terrain(p.x-.8f,p.y,5)); if(sl>1.5f) return;
+    float H=u.hgt*(.45f+.75f*r2)*(.55f+.9f*n2)*smoothstep(u.outer,u.outer*.8f,dc)*smoothstep(5.5f,8.f,d+.9f); uint k=atomic_fetch_add_explicit(&args[1],1,memory_order_relaxed); if(k<cap){ B[k].p=float3(p.x,y,p.y); B[k].H=H; B[k].wid=u.wid; B[k].r0=r0; B[k].r1=r1; B[k].n2=n2; }
+}
+kernel void grass_args(device uint*a [[buffer(0)]], constant uint&cap [[buffer(1)]], uint i [[thread_position_in_grid]]) { a[0]=7; a[1]=min(a[1],cap); a[2]=0; a[3]=0; }
+vertex VO grass_vs(uint id [[vertex_id]], uint in [[instance_id]], constant Frame&f [[buffer(0)]], const device Blade*B [[buffer(1)]]) {
+    Blade b=B[in]; float3 g=b.p; float r2=fract(b.r0*17.3f+b.r1*5.1f), r3=fract(b.r0*9.7f+b.r1*31.7f), k=float(id/2)/3, side=(id&1)?1:-1; if(id==6){ k=1; side=0; }
+    float an=b.r1*6.283f; float3 rt=float3(cos(an),0,sin(an)), fw=float3(-rt.z,0,rt.x); float t=f.eye.w, gust=vnoise(g.x*.09f+t*1.1f,g.z*.09f+t*.5f), sway=(gust-.35f)*.55f+sin(t*5+b.r0*30)*.05f, bend=.15f+.5f*r3;
+    float3 P=g+rt*side*b.wid*(1-k*.75f)+fw*bend*b.H*k*k+float3(.8,0,.35)*sway*b.H*k*k; P.y+=b.H*k*(1-.25f*bend*k); VO o={}; o.pos=f.viewProj*float4(P,1); o.w=P; o.n=normalize(float3(0,1,0)*.75f+fw*-.35f+rt*side*.45f); o.cur=f.viewProjNJ*float4(P,1); o.prv=f.prevViewProjNJ*float4(P,1);
+    float3 dry=mix(float3(.58,.45,.215),float3(.43,.365,.145),saturate(b.n2*1.6f-.4f)); dry=mix(dry,float3(.22,.255,.08),step(.84f,b.r0)); o.col=float4(dry*(.34f+.82f*k)*(.75f+.5f*r2),1); o.fade=mix(.35f,1.f,k); return o;
 }
 fragment GB grass_fs(VO v [[stage_in]]) { return {float4(sqrt(v.col.rgb),v.fade),float4(normalize(v.n),.62f),float4(0,0,.75f,0),velocity(v.cur,v.prv)}; }
 
@@ -122,15 +127,15 @@ fragment GB mesh_fs(VO v [[stage_in]], bool front [[front_facing]], constant Fra
     if(ob.tex&4){ float3 m=M.sample(smpR,v.uv).rgb; ao=ob.kind==3?1:m.r; rough=m.g; metal=m.b; }
     if(ob.tex&2){ float3 dp1=dfdx(v.w),dp2=dfdy(v.w); float2 d1=dfdx(v.uv),d2=dfdy(v.uv); float3 q2=cross(dp2,N),q1=cross(N,dp1); float3 T=q2*d1.x+q1*d2.x, Bt=q2*d1.y+q1*d2.y; float im=rsqrt(max(max(dot(T,T),dot(Bt,Bt)),1e-20f)); float3 n=nmap(Nt.sample(smpR,v.uv).rgb); N=normalize(T*im*n.x+Bt*im*n.y+N*n.z); }
     if(ob.kind==1){                                  // racing leathers, painted on the rider by body position (cm)
-        float3 p=v.b; float ax=fabs(p.x), arm=step(20,ax)*step(120,p.y); float3 blk=float3(.013), red=float3(.42,.012,.010), whi=float3(.62,.60,.57); c=blk; rough=.42f; coat=.0f;
+        float3 p=v.b; float ax=fabs(p.x), arm=step(20,ax)*step(120,p.y); float3 blk=float3(.013), red=float3(.42,.012,.010), whi=float3(.62,.60,.57); c=blk*1.5f; rough=.50f; coat=0;
         float up=smoothstep(.4f,-.4f,fabs(p.y-128-ax*.55f)-6), st=smoothstep(.3f,-.3f,fabs(p.y-128-ax*.55f)-7.4f); if(!arm&&p.y>104){ c=mix(c,whi,st); c=mix(c,red,up); if(ax<4.5f&&p.z<0) c=mix(c,red,step(136,p.y)); }
         if(arm){ float band=smoothstep(.3f,-.3f,fabs(ax-33)-3.4f), b2=smoothstep(.3f,-.3f,fabs(ax-33)-4.4f); c=mix(c,whi,b2); c=mix(c,red,band); if(p.z<-2&&ax>40&&ax<62) c=mix(c,red,.0f); if(ax>69){ c=float3(.018); rough=.55f; } }
         if(p.y<100&&p.y>14){ float sx=smoothstep(.4f,-.4f,fabs(p.z+1)-2.2f)*step(9,ax)*step(56,p.y); c=mix(c,red,sx); float knee=smoothstep(8,6.5,length(float2(p.y-50,(ax-9)*1.4f)))*step(2,p.z); c=mix(c,float3(.03),knee); rough=mix(rough,.6f,knee); }
         if(p.y<=14*1.9f){ c=float3(.012); rough=.35f; }
         float s1=fabs(fract(p.y*.115f+.2f)-.5f); float seam=smoothstep(.022f,.006f,s1)*step(30,p.y); c*=1-.6f*seam;
-        float e=.35f; float3 q=p*float3(.30,.22,.30); auto W=[&](float3 z){ return vnoise(z.x+z.z*1.7f,z.y*1.6f+z.z)*1.0f+.35f*vnoise(z.x*3.1f+z.z*2,z.y*4.3f); }; float h=W(q); float3 g=float3(W(q+float3(e,0,0))-h,W(q+float3(0,e,0))-h,W(q+float3(0,0,e))-h)/e; N=normalize(N-.22f*g);
+        float e=.35f; float3 q=p*float3(.30,.22,.30); auto W=[&](float3 z){ return vnoise(z.x+z.z*1.7f,z.y*1.6f+z.z)*1.0f+.35f*vnoise(z.x*3.1f+z.z*2,z.y*4.3f); }; float h=W(q); float3 g=float3(W(q+float3(e,0,0))-h,W(q+float3(0,e,0))-h,W(q+float3(0,0,e))-h)/e; N=normalize(N-.055f*g);
         float gr=vnoise(p.x*9+p.z*7,p.y*9); rough+=.12f*(gr-.5f); }
-    return {float4(sqrt(saturate(c)),ao),float4(N,clamp(rough,.045f,1.f)),float4(metal,coat,trans,0),velocity(v.cur,v.prv)};
+    return {float4(sqrt(saturate(c)),ao),float4(N,clamp(rough,.045f,1.f)),float4(metal,coat,trans,v.mr.w>.9f&&ob.kind==0?1:0),velocity(v.cur,v.prv)};
 }
 
 // ================= sky
@@ -153,7 +158,7 @@ fragment float4 light_fs(FS v [[stage_in]], constant Frame&f [[buffer(0)]], text
     uint2 px=uint2(v.pos.xy); float z=Z.read(px); float2 nd=float2(v.uv.x*2-1,1-v.uv.y*2); float rot=f.sun.w; float3 L=f.sun.xyz; float4 h=f.invViewProj*float4(nd,max(z,1e-6f),1); float3 w=h.xyz/h.w, V=normalize(f.eye.xyz-w), vd=-V; float sd=saturate(dot(vd,L));
     float3 glow=f.sunCol.rgb*(.012f*pow(sd,24.f)+.05f*pow(sd,350.f));
     float3 fogc=mix(Ed.sample(smpSky,dirUV(normalize(float3(vd.x,.22,vd.z)),rot)).rgb,E.sample(smpSky,dirUV(normalize(float3(vd.x,max(vd.y,.05f),vd.z)),rot),level(4)).rgb,.65f);
-    if(z==0){ float3 s=min(sky.sample(smpSky,dirUV(vd,rot),level(0)).rgb,40.f); s+=f.sunCol.rgb*28*smoothstep(.99988f,.99995f,dot(vd,L)); s=mix(s,fogc,smoothstep(.09f,-.01f,vd.y)*.75f); return float4(s+glow,1); }
+    if(z==0){ float3 s=min(sky.sample(smpSky,dirUV(vd,rot),level(0)).rgb,40.f); s=mix(s,fogc,smoothstep(.09f,-.01f,vd.y)*.75f); return float4(s+glow,1); }
     float4 a4=G0.read(px),n4=G1.read(px),m4=G2.read(px); float3 alb=a4.rgb*a4.rgb, N=normalize(n4.xyz); float rough=n4.w, metal=m4.x, coat=m4.y, trans=m4.z; float dist=distance(w,f.eye.xyz), nv=max(dot(N,V),.04f), nl=saturate(dot(N,L)); float nz=ign(v.pos.xy,f.jitter.z);
     // ambient occlusion and a short contact shadow, both from the depth buffer
     float occ=0; float eyeZ=dot(w-f.eye.xyz,f.fwd.xyz); if(dist<140){ const int K=10; for(int i=0;i<K;i++){ float u=(i+nz)/K, an=i*2.39996f+nz*6.283f, y=1-u*.92f, s=sqrt(1-y*y); float3 t=normalize(cross(N,fabs(N.y)<.9f?float3(0,1,0):float3(1,0,0))),b=cross(N,t); float R=(i&1)?.28f:1.1f; float3 q=w+N*.012f+(t*cos(an)*s+b*sin(an)*s+N*y)*R*(.25f+.75f*fract(u*7.3f+nz)); float4 c=f.viewProj*float4(q,1); float2 uv=c.xy/c.w*float2(.5,-.5)+.5; if(any(uv<0)||any(uv>1)) continue; float zz=Z.sample(smpC,uv); float dz=dot(q-f.eye.xyz,f.fwd.xyz)-.1f/max(zz,1e-6f); occ+=step(.012f+eyeZ*.0012f,dz)*smoothstep(R*2.2f,R*.6f,dz); } occ/=K; }
@@ -162,6 +167,7 @@ fragment float4 light_fs(FS v [[stage_in]], constant Frame&f [[buffer(0)]], text
     float3 F0=mix(m4.w>.4f&&m4.w<.6f?float3(.02):float3(.04),alb,metal), diff=alb*(1-metal), H=normalize(L+V); float nh=saturate(dot(N,H)), vh=saturate(dot(V,H)), a=max(rough*rough,.004f); float3 F=F0+(1-F0)*pow(1-vh,5.f);
     float3 sun=f.sunCol.rgb*sh, c=diff*Ed.sample(smpSky,dirUV(N,rot)).rgb*ao;
     c+=sun*nl*(diff/PI*(1-F)+F*min(D(nh,a)*Vis(nv,max(nl,.02f),a),60.f));
+    if(m4.w>.9f) c+=alb*9;
     if(trans>0) c+=sun*alb*trans*(.10f+.9f*pow(saturate(dot(vd,L)),3.f))*.55f*ao;                     // light through leaves and grass
     float3 R=reflect(-V,N); float so=saturate(pow(nv+ao,exp2(-16*rough-1))-1+ao)*mix(1.f,.55f,saturate(occ*2)); c+=envSpec(E,R,rough,rot)*envBRDF(F0,rough,nv)*so;
     if(coat>0){ float Fc=(.04f+.96f*pow(1-nv,5.f))*coat; c=c*(1-Fc)+envSpec(E,R,.03f,rot)*Fc*so+sun*nl*coat*min(D(nh,.0035f)*Vis(nv,max(nl,.02f),.0035f)*.04f,40.f); }
@@ -174,8 +180,8 @@ kernel void bloom_down(texture2d<float> s [[texture(0)]], texture2d<float,access
 kernel void bloom_up(texture2d<float> s [[texture(0)]], texture2d<float> cur [[texture(1)]], texture2d<float,access::write> o [[texture(2)]], uint2 g [[thread_position_in_grid]]) { float2 r=1/float2(o.get_width(),o.get_height()), uv=(float2(g)+.5)*r; float3 c=0; for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++) c+=s.sample(smpC,uv+float2(x,y)*r*1.6).rgb*(2-abs(x))*(2-abs(y))/16.f; o.write(float4(cur.read(g).rgb*.45f+c*.62f,1),g); }
 static float3 aces(float3 c){ const float3x3 A=float3x3(float3(.59719,.07600,.02840),float3(.35458,.90834,.13383),float3(.04823,.01566,.83777)), B=float3x3(float3(1.60475,-.10208,-.00327),float3(-.53108,1.10813,-.07276),float3(-.07367,-.00605,1.07602)); c=A*c; c=(c*(c+.0245786f)-.000090537f)/(c*(.983729f*c+.4329510f)+.238081f); return saturate(B*c); }
 fragment float4 post_fs(FS v [[stage_in]], constant Frame&f [[buffer(0)]], texture2d<float> C [[texture(0)]], texture2d<float> M [[texture(1)]], texture2d<float> Bl [[texture(2)]]) {
-    float2 uv=v.uv, sz=f.res.xy; float nz=ign(v.pos.xy,f.jitter.z); float2 vel=M.sample(smpC,uv).xy; for(int i=0;i<4;i++){ float2 o=(float2(i&1,i>>1)*2-1)*(9+7*nz)/sz, q=M.sample(smpC,uv+o).xy; if(length_squared(q)>length_squared(vel)*1.0f&&length_squared(vel*sz)>1.5f) vel=q; }
-    vel*=.55f; float len=length(vel*sz); if(len>70) vel*=70/len; float3 c=C.sample(smpC,uv).rgb; float W=1; if(len>.6f){ float cl=length(M.sample(smpC,uv).xy*sz); for(int i=0;i<13;i++){ float t=(i+nz)/13-.5f; float2 q=uv+vel*t; float sl=length(M.sample(smpC,q).xy*sz); float w=saturate(sl/max(cl,.5f)+.02f); w*=w; c+=C.sample(smpC,q).rgb*w; W+=w; } } c/=W;
-    c=mix(c,Bl.sample(smpC,uv).rgb,.075f); float2 q=uv-.5; c*=1-.55f*dot(q,q)*1.25f; c=aces(c*1.18f); c=mix(float3(dot(c,float3(.2126,.7152,.0722))),c,1.06f);
-    c+=(ign(v.pos.xy+17,f.jitter.z)-.5f)*.012f; return float4(c,1);
+    float2 uv=v.uv, sz=f.res.xy; float nz=ign(v.pos.xy,f.jitter.z); float2 vel=M.sample(smpC,uv).xy*.5f; float len=length(vel*sz); if(len>60) vel*=60/len; len=min(len,60.f);
+    float3 c=C.sample(smpC,uv).rgb; float W=1; if(len>.8f){ int n=int(clamp(len*.5f,6.f,18.f)); for(int i=0;i<n;i++){ float t=(i+.25f+.5f*nz)/n-.5f; float2 q=uv+vel*t; float w=saturate(length(M.sample(smpC,q).xy*sz)*.5f/len*1.25f-.12f); c+=C.sample(smpC,q).rgb*w; W+=w; } } c/=W;
+    c=mix(c,Bl.sample(smpC,uv).rgb,.075f); float2 q=uv-.5; c*=1-.55f*dot(q,q)*1.25f; c=aces(c*1.08f); c=mix(float3(dot(c,float3(.2126,.7152,.0722))),c,1.06f);
+    float gr=h01(int(v.pos.x)+int(f.jitter.z)*37,int(v.pos.y)+int(f.jitter.z)*91)-.5f; c=sqrt(c); c=max(c+gr*.014f,0.f); return float4(c*c,1);
 }
