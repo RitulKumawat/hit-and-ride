@@ -3,7 +3,7 @@
 #include "assets.h"
 #include "track.h"
 #include <map>
-struct Strip { Mesh plain, signs, front, neon; float3 c; float r; };                     // 100 m of roadside: solid things, painted boards, house fronts, glowing signs
+struct Strip { Mesh plain, signs, front, neon, wires; float3 c; float r; };              // 100 m of roadside: solid things, painted boards, house fronts, glowing signs, overhead wires
 struct Mover { Mesh plain; float3 at, axis; float speed; };                               // turns round a fixed point
 struct R4 { float u0,v0,u1,v1; };
 struct PropPart { Mesh m; int kind=0; float4 tint; };

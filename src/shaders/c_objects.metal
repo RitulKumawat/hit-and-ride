@@ -7,7 +7,7 @@ static Xf posed(Vtx v,constant Obj&o,constant float4x4*J,constant float4x4*K){
 }
 static float4 vcol(Vtx v,constant Obj&o){ float4 c=float4(v.col)/255; c.rgb*=c.rgb; if(v.mr.w==200) c.rgb=o.tint.rgb; else if(o.kind==0||o.kind==2) c.rgb*=o.kind==2?o.tint.rgb:float3(1); return c; }
 vertex VO mesh_vs(uint id [[vertex_id]], constant Frame&f [[buffer(0)]], constant Obj&ob [[buffer(1)]], const device Vtx*V [[buffer(2)]], constant float4x4*J [[buffer(3)]], constant float4x4*K [[buffer(4)]]) {
-    Vtx v=V[id]; Xf x=posed(v,ob,J,K); if(v.mr.w==100){ float r=float(v.jn.x)*.001f, ds=distance(x.p,f.eye.xyz); float3 e=x.n*(max(r,ds*.00085f)-r); x.p+=e; x.q+=e; }     // wires never get thinner than a pixel
+    Vtx v=V[id]; Xf x=posed(v,ob,J,K);
     return {f.viewProj*float4(x.p,1),x.p,x.q,x.n,float3(v.p),v.uv,vcol(v,ob),float4(v.mr)/255};
 }
 vertex ShO mesh_sh(uint id [[vertex_id]], constant float4x4&m [[buffer(0)]], constant Obj&ob [[buffer(1)]], const device Vtx*V [[buffer(2)]], constant float4x4*J [[buffer(3)]]) { Vtx v=V[id]; Xf x=posed(v,ob,J,J); return {m*float4(x.p,1),v.uv}; }
@@ -87,6 +87,17 @@ fragment float4 sprite_fs(SO v [[stage_in]], constant Frame&f [[buffer(0)]], dep
     if(v.misc.y>2.5f){ float k=1-r*r; return float4(0,0,0,k*sqrt(k)*v.col.a*smoothstep(-.050f,-.012f,dz)*smoothstep(.30f,.10f,dz)); }          // where a tyre presses on the road hardly any light gets in
     if(v.misc.y>.5f){ float g=v.misc.y>1.5f?smoothstep(1.f,.0f,r):pow(1-r,2.6f); return float4(v.col.rgb*g*v.col.a*(v.misc.y>1.5f?step(0.f,dz):smoothstep(-.8f,.2f,dz)),0); }
     float n=Nz.sample(smpR,v.q*.21f+v.misc.w).r*.62f+Nz.sample(smpR,v.q*.55f+v.misc.w*1.7f).g*.38f, a=smoothstep(1.f,.25f,r+(n-.5f)*1.15f)*v.col.a*saturate(dz/.7f); return float4(v.col.rgb*(.72f+.56f*n)*a,a);
+}
+
+// ================= overhead wires: ribbons that face the camera. One thinner than a pixel is drawn a pixel wide and lets the sky through
+struct WireO { float4 pos [[position]]; float3 w; float side, half_, px, r, d, depth; };
+struct WireP { float4 c [[color(0)]]; float2 vel [[color(1)]]; };
+vertex WireO wire_vs(uint id [[vertex_id]], constant Frame&f [[buffer(0)]], const device Vtx*V [[buffer(2)]]) {
+    Vtx v=V[id]; float3 p=float3(v.p), e=p-f.eye.xyz; float d=length(e), r=float(v.jn.x)*.001f, px=d*1.25f*f.inres.w, h=r+px, s=v.uv.x*2-1; p+=normalize(cross(float3(v.n),e))*(s*h);
+    return {f.viewProj*float4(p,1),p,s,h,px,r,d,dot(p-f.eye.xyz,f.fwd.xyz)};
+}
+fragment WireP wire_fs(WireO v [[stage_in]], constant Frame&f [[buffer(0)]], depth2d<float> Z [[texture(0)]]) {
+    float z=Z.read(uint2(v.pos.xy)); if(z>0&&.1f/z<v.depth) discard_fragment(); float a=saturate(v.half_*(1-fabs(v.side))/v.px)*min(1.f,3.4f*v.r/v.px)*.92f*smoothstep(420.f,120.f,v.d); if(a<.004f) discard_fragment(); return {float4(0,0,0,a),motion(v.w,v.w,f)};
 }
 
 // ================= rain: seven thousand drops in a box that travels with the camera, each a thin line, lit by the lamps around it
