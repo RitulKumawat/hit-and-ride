@@ -7,16 +7,22 @@
 constexpr float DT=1.f/120, G=9.81f; constexpr float ARREST=3.8f;          // ARREST = seconds on foot next to a policeman
 
 struct Input { float throttle=0, brake=0, steer=0; bool reset=false, hit=false, kick=false, manual=false; };      // manual = a person is steering: nothing helps along
-struct Feel { float up=4.8f, back=7.6f, flip=12.5f, curve=.36f, roll0=13, roll1=8.0f, tight=4.0f; }; extern Feel FEEL;                // how the bars answer to a key: how fast they turn, come back, change sides
+struct Feel { float up=2.2f, back=8.0f, flip=9.0f, curve=.40f, roll0=13, roll1=8.0f, tight=4.0f; }; extern Feel FEEL;                // how the bars answer to a key: how fast they turn, come back, change sides
 
+constexpr float SHARP=2.4f;        // our bikes turn this much harder than real ones at the same angle: 30 degrees are enough for the tightest bend
+
+struct Seat { float3 grip={32.5f,110.5f,21.5f}, hip={0,93.5f,-33}, peg={23.5f,40.5f,-33}; float fwd=.44f, toe=-.42f; };      // where hands, hips and feet go (centimetres), how far the back leans (radians), how far the toes point down
 struct BikeSpec {                // what makes one bike ride differently from another
-    std::string id, name, kind;
-    float pull, power, drag, brake, lean;      // hardest push off the line (m/s2), power per kilo, air drag, brakes (m/s2), deepest lean (radians)
+    std::string id, name, kind, line; int model, engine;
+    float pull, power, drag, brake, lean;      // hardest push off the line (m/s2), power per kilo, air drag, brakes (m/s2), grip in bends (the angle a real bike would need, radians)
+    float agile, tough, dirt; float3 head, tail; Seat seat;      // how fast it answers to the bars, how much it shrugs off, how much soft ground bothers it (1 = the street bike); where its lamps are (head.x = half the distance between two of them)
     float top() const { return cbrtf(power/drag); }
 };
-const std::vector<BikeSpec>& bikeList();
-struct Who { std::string name; float skill, anger; int weapon; float3 paint, suit, trim; };                 // the people in the race: 0 is the player, the last one is the police
+void seatJoints(const Seat&s,float3*o);      // the fifteen joints of a rider sitting there (metres, in the bike's space)
+const std::vector<BikeSpec>& bikeList(); inline int BIKES(){ return int(bikeList().size())-1; }              // how many you can choose; the last one belongs to the police
+struct Who { std::string name; float skill, anger; int weapon, bike; float3 paint, suit, trim; };                 // the people in the race: 0 is the player, the last one is the police
 const std::vector<Who>& riderList(); inline int COP(){ return int(riderList().size())-1; }
+struct Paint { std::string name; float3 paint, suit, trim; }; const std::vector<Paint>& paintList(); int paintOf(int bike);      // paintOf = the colour a bike comes in
 struct CarSpec { std::string id; float len, wid, high; int share, where; }; const std::vector<CarSpec>& carList(); int carsOn(const TrackDef&d);             // traffic, and how much of it; share = how often it appears, where = on which kinds of road (1 coast, 2 desert, 4 mountains, 8 city)
 
 enum { RIDING, FALL, LIE, RUN, MOUNT, AWAY };                      // what a rider is doing; AWAY = not here yet (police)
@@ -42,7 +48,7 @@ struct Event { int kind, rider; float power; int by=-1; };          // things to
 enum { HIT_RAIL=1, RESET, LAP, SPLIT, FINISH, COUNT, GO, SWING, BLOW, GRAB, FELL, HIT_CAR, CLIP, BACK, SIREN, BUSTED, BUMP, HORN, LAND };      // for LAP, SPLIT and FINISH power is a time in seconds
 
 struct Race {
-    const Track*trk=nullptr; std::vector<Body> b; std::vector<Doll> doll; std::vector<Car> car; std::vector<Mind> mind; std::vector<Event> events; float t=0, clock=0; int laps=2; uint32_t seed=1, tick=0;      // clock < 0: the lamps are still red
+    const Track*trk=nullptr; std::vector<Body> b; std::vector<Doll> doll; std::vector<Car> car; std::vector<Mind> mind; std::vector<Event> events; float t=0, clock=0; int laps=2, mine=0; uint32_t seed=1, tick=0;      // mine = the player's bike; clock < 0: the lamps are still red
     bool help=false, busted=false; float copAt=0, copT=0, slow=0, caught=0;            // help = the bike brakes for bends by itself
     void start(const Track&t,int riders,float wait=0,int cars=0,uint32_t seed=1);
     void step(const Input&player);

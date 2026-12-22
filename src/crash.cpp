@@ -1,20 +1,20 @@
 // Coming off: the rider becomes fifteen joints held together by sticks, the bike slides on alone; then he gets up and runs back to it.
 #include "race.h"
 #include "math.h"
+#include <array>
 static float mix(float a,float b,float k){ return a+(b-a)*k; }
 static float ease(float rate){ return 1-expf(-DT*rate); }
 static float smooth(float x){ x=std::clamp(x,0.f,1.f); return x*x*(3-2*x); }
 enum { PEL, NECK, HEAD, SL, SR, EL, ER, WL, WR, HL, HR, KL, KR, AL, AR };
 // joints of a person standing straight with arms out (metres, x to the right): only the distances matter
 static const float3 STAND[15]={{0,.998f,.03f},{0,1.483f,-.029f},{0,1.645f,.02f},{-.187f,1.432f,-.03f},{.187f,1.432f,-.03f},{-.441f,1.413f,-.045f},{.441f,1.413f,-.045f},{-.675f,1.422f,-.035f},{.675f,1.422f,-.035f},{-.081f,.944f,.025f},{.081f,.944f,.025f},{-.118f,.518f,-.002f},{.118f,.518f,-.002f},{-.152f,.099f,-.031f},{.152f,.099f,-.031f}};
-// the same joints on the bike, in the bike's own space
-static const float3 SEAT[15]={{0,.935f,-.33f},{0,1.335f,-.056f},{0,1.485f,.015f},{-.187f,1.295f,-.075f},{.187f,1.295f,-.075f},{-.345f,1.11f,-.05f},{.345f,1.11f,-.05f},{-.335f,1.139f,.155f},{.335f,1.139f,.155f},{-.081f,.90f,-.32f},{.081f,.90f,-.32f},{-.20f,.72f,.02f},{.20f,.72f,.02f},{-.235f,.405f,-.33f},{.235f,.405f,-.33f}};
 static const int STICK[][2]={{PEL,NECK},{NECK,HEAD},{NECK,SL},{NECK,SR},{SL,SR},{SL,EL},{EL,WL},{SR,ER},{ER,WR},{PEL,HL},{PEL,HR},{HL,HR},{HL,KL},{KL,AL},{HR,KR},{KR,AR},{SL,HR},{SR,HL},{SL,HL},{SR,HR},{PEL,SL},{PEL,SR},{NECK,HL},{NECK,HR},{HEAD,SL},{HEAD,SR}};
 struct Gap { int a,b; float least; }; static const Gap APART[]={{HEAD,PEL,.52f},{SL,WL,.20f},{SR,WR,.20f},{HL,AL,.34f},{HR,AR,.34f},{KL,KR,.15f},{AL,AR,.13f},{NECK,KL,.36f},{NECK,KR,.36f},{NECK,EL,.24f},{NECK,ER,.24f},{PEL,WL,.17f},{PEL,WR,.17f},{HEAD,WL,.17f},{HEAD,WR,.17f}};
 static const float THICK[15]={.13f,.12f,.135f,.10f,.10f,.06f,.06f,.055f,.055f,.11f,.11f,.075f,.075f,.07f,.07f};
 static float3 bend(float3 S,float3 T,float a,float c,float3 pole){ float3 d=T-S; float L=std::max(1e-4f,length(d)), m=(a+c)*.999f; if(L>m){ d*=m/L; L=m; } float3 u=d/L; float k=(a*a+L*L-c*c)/(2*L), h=sqrtf(std::max(0.f,a*a-k*k)); float3 p=pole-u*dot(pole,u); return S+u*k+normalize(p)*h; }
 
 void Race::seated(const Body&k,float3*o) const {
+    static const std::vector<std::array<float3,15>> SEATS=[]{ std::vector<std::array<float3,15>> v(bikeList().size()); for(size_t i=0;i<v.size();i++) seatJoints(bikeList()[i].seat,v[i].data()); return v; }(); const auto&SEAT=SEATS[k.bike];      // the joints on the bike, in the bike's own space
     float cl=cosf(k.lean),sl=sinf(k.lean),cg=cosf(k.grade),sg=sinf(k.grade),cy=cosf(k.yaw),sy=sinf(k.yaw); for(int i=0;i<15;i++){ float3 p=SEAT[i]; float x=p.x*cl+p.y*sl, y=p.y*cl-p.x*sl, z=p.z, y2=y*cg+z*sg, z2=z*cg-y*sg; o[i]=v3(k.x+cy*x+sy*z2,k.y+y2,k.z-sy*x+cy*z2); } }
 // on foot: standing, crouching (crouch = 1), running (from k.frun and the stride k.fph)
 void Race::stand(Body&k,float crouch,float3*o) const {

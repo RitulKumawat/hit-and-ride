@@ -26,7 +26,7 @@ struct Sound {
     enum { HIT=1, CLUNK, THUD, PUNCH, BEEP, GO, CLICK, CHIME, WHOOSH, HORN, SIREN, CLUB, CHAINHIT, CRASH, SWISH };
     void start(); void stop();                                                // live through the loudspeakers
     void render(float*l,float*r,float*fxL,float*fxR,int n);                   // the next n samples; fx = the same without music
-    void listen(const Race&g,simd_float3 eye,simd_float3 at,float dt,float world,float muffle,float music,bool cut);      // where the ear is, how loud the world is, how far away the music sounds
+    void listen(const Race&g,simd_float3 eye,simd_float3 at,float dt,float world,float muffle,float music,bool cut,int only=-1);      // where the ear is, how loud the world is, how far away the music sounds; only = every other engine is off
     void play(int what,float power=1,float pan=0); void song(std::shared_ptr<Tune> t); void rewind(){ back=true; }
     std::atomic<float> musicOn{1}, fxOn{1}, beat{0};
 private:

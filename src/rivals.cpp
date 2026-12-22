@@ -13,10 +13,10 @@ Input Race::rival(int i){
             for(auto&o:car){ float g=gap(o.s,k.s), rel=v-o.way*o.v; if(g<-5||rel<=0) continue; float tt=std::max(0.f,g-4)/rel; if(tt>3.6f) continue; float q=fabsf(d-o.d); if(q<2.5f){ cost+=(2.8f-q)*11*(1-tt/3.9f); if(q<1.6f) block=std::min(block,tt); } }
             if(cost<best){ best=cost; pick=d; m.gap=block; } } m.lane=pick; }
     // the pace: his own skill, and a hand from the organisers so that the field stays together
-    float dp=b[0].prog-k.prog, f=.845f+.105f*w.skill+.075f*std::clamp(dp/200,0.f,1.f)+.09f*std::clamp((dp-250)/500,0.f,1.f)-.15f*std::clamp((-dp-10)/170,0.f,1.f)-.21f*std::clamp((-dp-180)/420,0.f,1.f), cap=99, lane=m.lane; if(b[0].done) f=.93f; if(cop) f=1.02f;
+    float dp=b[0].prog-k.prog, f=.845f+.105f*w.skill+.075f*std::clamp(dp/200,0.f,1.f)+.09f*std::clamp((dp-250)/500,0.f,1.f)-.15f*std::clamp((-dp-4)/115,0.f,1.f)-.21f*std::clamp((-dp-119)/420,0.f,1.f), cap=99, lane=m.lane; if(b[0].done) f=.93f; if(cop) f=1.02f;
     // somebody beside me?
     int foe=-1; float bd=1e9f; if(clock>4&&m.gap>1.6f) for(int j=0;j<int(b.size());j++) if(j!=i&&b[j].state==RIDING&&b[j].safe<=0&&!b[j].done&&(!cop||j==0)){ float g=gap(b[j].s,k.s), d=fabsf(b[j].d-k.d); if(fabsf(g)>(cop?26:9)||d>7) continue; float c=fabsf(g)+d*1.2f-(j==m.grudge?5:0)-(j==0?2.5f:0); if(c<bd){ bd=c; foe=j; } }
-    if(foe>=0){ if(m.mood<=0&&m.rest<=0){ if(rnd()<.25f+.65f*w.anger||cop) m.mood=2+2.5f*rnd(); else m.rest=1+2*rnd(); }
+    if(foe>=0){ if(m.mood<=0&&m.rest<=0){ if(rnd()<.25f+.65f*w.anger+(foe?0:.15f)||cop) m.mood=2+2.5f*rnd(); else m.rest=1+2*rnd(); }
         if(m.mood>0){ const Body&o=b[foe]; float dd=o.d-k.d, g=gap(o.s,k.s), sd=dd>=0?1:-1; if(o.d+(-sd)*1.2f>H-.5f||o.d+(-sd)*1.2f<-H+.5f) sd=-sd; lane=std::clamp(o.d-sd*(k.weapon?1.45f:1.12f),-H+.4f,H-.4f); cap=std::max(8.f,o.speed+std::clamp(g*1.1f,-7.f,9.f)); f=std::max(f,.99f);
             if(fabsf(g)<1.25f&&fabsf(dd)<(k.weapon?1.9f:1.5f)&&k.cool<=0&&!k.act&&m.rest<=0){ if(strike(i,!k.weapon&&rnd()<.30f?2:1)) m.rest=(cop?1.5f:.9f)+(cop?1.f:2.2f)*(1.25f-w.anger)*rnd(); } } }
     if(m.grudge>=0&&m.mood<-6) m.grudge=-1;

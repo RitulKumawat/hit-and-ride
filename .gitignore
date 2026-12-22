@@ -4,3 +4,4 @@ rides/
 *.mp4
 build/
 save.txt
+__pycache__/

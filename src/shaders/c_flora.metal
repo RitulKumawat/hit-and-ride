@@ -1,9 +1,10 @@
 // ================= shrubs and trees: the chip plants them, picks the detail, and draws them
 struct FlO { float4 pos [[position]]; float3 w, n; float2 uv; float3 tint; float ao; };
+struct FlV { float4 pos [[position]]; float cut [[clip_distance]] [1]; float3 w, n; float2 uv; float3 tint; float ao; };          // cut: leaves right in front of the camera are left out, each at its own distance
 static float3 leafTone(float4 tint,float4 r){ return tint.rgb*(.74f+.52f*r.w)*mix(float3(1),float3(1.18f,1.05f,.80f),r.z*r.z); }       // no two plants the same green
 static float3 blow(float3 p,float h,float t){ p.xz+=float2(.8f,.35f)*(sin(t*1.9f+p.x*.35f+p.z*.21f)*.018f+sin(t*5.1f+p.x*2.3f+p.y*3)*.005f)*h; return p; }
-vertex FlO flora_vs(uint id [[vertex_id]], uint in [[instance_id]], constant Frame&f [[buffer(0)]], constant ImpInfo&k [[buffer(1)]], const device Vtx*V [[buffer(2)]], const device Inst*I [[buffer(3)]]) {
-    Vtx v=V[id]; Inst i=I[in]; float3 p=turn(float3(v.p)*i.posScale.w,i)+i.posScale.xyz; p=blow(p,max(0.f,float(v.p.y))*i.posScale.w,f.eye.w); return {f.viewProj*float4(p,1),p,turn(float3(v.n),i),v.uv,leafTone(k.tint,i.rot),float(v.col.w)/255};
+vertex FlV flora_vs(uint id [[vertex_id]], uint in [[instance_id]], constant Frame&f [[buffer(0)]], constant ImpInfo&k [[buffer(1)]], const device Vtx*V [[buffer(2)]], const device Inst*I [[buffer(3)]]) {
+    Vtx v=V[id]; Inst i=I[in]; float3 p=turn(float3(v.p)*i.posScale.w,i)+i.posScale.xyz; p=blow(p,max(0.f,float(v.p.y))*i.posScale.w,f.eye.w); FlV o; o.pos=f.viewProj*float4(p,1); o.w=p; o.n=turn(float3(v.n),i); o.uv=v.uv; o.tint=leafTone(k.tint,i.rot); o.ao=float(v.col.w)/255; o.cut[0]=distance(p,f.eye.xyz)-(1.5f+1.9f*fract(float(in)*.618f+dot(floor(float3(v.p)*3.f),float3(.37f,.61f,.83f)))); return o;
 }
 fragment GB flora_fs(FlO v [[stage_in]], constant Frame&f [[buffer(0)]], constant float&leaf [[buffer(1)]], texture2d<float> B [[texture(0)]]) {
     float3 c=B.sample(smpG,v.uv,bias(f.roadc.w-.6f)).rgb*v.tint; return {float4(sqrt(saturate(c)),v.ao),float4(normalize(v.n),leaf>.5f?.58f:.85f),float4(0,0,leaf*.8f,0),motion(v.w,v.w,f)};

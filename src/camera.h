@@ -27,3 +27,5 @@ inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t)
     if(T.def.biome==CITY){ auto q=T.project(c.eye.x,c.eye.z,b.hint); float lim=T.def.half+VERGE+3.4f; if(fabsf(q.d)>lim){ float3 a=T.at(q.s,q.d>0?lim:-lim); c.eye.x=a.x; c.eye.z=a.z; } }      // never inside a house
     m.fresh=false; if(mode!=CRASH) m.eye=c.eye; m.look=c.at; return c;
 }
+// the bike page: from the front left of the first bike in the queue, slowly swinging, with room for the writing on the left of the picture
+inline Camera shedCamera(const Track&T,float3 pos,float yaw,float t){ Camera c; const float a=yaw-(.90f-.26f*cosf(t*.23f)), R=4.25f; float3 to=v3(-sinf(a),0,-cosf(a)), side=v3(to.z,0,-to.x); c.eye=pos-to*R+v3(0,.86f+.22f*sinf(t*.17f+.4f),0); c.eye.y=std::max(c.eye.y,T.ground(c.eye.x,c.eye.z)+.35f); c.at=pos+v3(0,.60f,0)-side*.80f; c.fov=38; return c; }

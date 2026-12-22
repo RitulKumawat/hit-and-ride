@@ -13,11 +13,11 @@ void Game::ask(int i,bool models){
     if(asked==i) return; asked=i; ready=false; prog=0; auto job=^{ if(models){ step="Building the bikes"; prog=.05f; R.loadModels(); } std::shared_ptr<Tune> song; std::thread band([&]{ song=std::make_shared<Tune>(tuneFor(trackList()[i].id,root+"/assets/cache")); }); auto w=R.build(trackList()[i],[&](float f,const char*s){ prog=.3f+f*.7f; step=s; }); step="Writing the music"; band.join(); sound.song(song); next=w; ready=true; };
     if(wait) job(); else dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),job); }
 void Game::start(){ save.load(root+"/save.txt"); if(wait) save.file="";      // the recorder never touches the player's own records
-    sound.musicOn=save.get("music",1); if(!wait) sound.start(); looks.clear(); for(auto&w:riderList()) looks.push_back({w.paint,w.suit,w.trim}); if(save.n.count("track")) pick=std::clamp(int(save.n["track"]),0,int(trackList().size())-1); if(first>=0) pick=first; for(size_t i=0;i<trackList().size();i++) R.ui.setPic(int(i),root+"/assets/cards/"+trackList()[i].id+".jpg"); ask(pick,true); }
+    sound.musicOn=save.get("music",1); if(!wait) sound.start(); looks.clear(); for(auto&w:riderList()) looks.push_back({w.paint,w.suit,w.trim}); if(wait) for(auto i=save.n.begin();i!=save.n.end();) i=i->first=="bike"||i->first.rfind("paint_",0)==0?save.n.erase(i):std::next(i); if(bike<0) bike=std::clamp(int(save.get("bike")),0,BIKES()-1); if(colour>=0) save.n["paint_"+bikeList()[bike].id]=colour; if(save.n.count("track")) pick=std::clamp(int(save.n["track"]),0,int(trackList().size())-1); if(first>=0) pick=first; for(size_t i=0;i<trackList().size();i++) R.ui.setPic(int(i),root+"/assets/cards/"+trackList()[i].id+".jpg"); ask(pick,true); }
 void Game::go(std::function<void()> f){ if(wipe<0){ wipe=0; then=f; sound.play(Sound::WHOOSH,.8f); } }          // a wipe across the screen; f runs while everything is covered
 // the home screen: the pack rides past behind the menu, and nobody can hurt us
-void Game::attract(){ page=HOME; pageT=0; uint32_t sd=seed?seed:uint32_t(arc4random()|1); race.start(R.w->trk,COP(),0,carsOn(R.w->trk.def),sd); race.laps=0; race.clock=5; float s=R.w->trk.len*(.30f+.1f*(int(t)%5)); for(int i=0;i<int(race.b.size());i++){ Body&b=race.b[i]; float q=s+(i?(i-3.2f)*7.5f:0); b.gear=4; b.prog=q; race.place(b,q,i%2?1.9f:-1.9f,35); b.hp=1; b.safe=i?1:1e9f; race.mind[i].rest=1+i*.7f; } cam=DRONE; rig={}; lastShot=-1; slowT=0; cut=true; }
-void Game::ride(){ page=RIDE; pageT=0; race.start(R.w->trk,int(riderList().size()),6.6f,carsOn(R.w->trk.def),seed?seed:uint32_t(arc4random()|1)); race.help=save.get("help")>.5f; person={}; person.fights=true; lapList.clear(); record=haveDelta=false; deltaT=toastT=slowT=lostT=wrongT=0; hpMe=hpYou=1; foe=-1; placeWas=0; placeT=9; auto&id=R.w->trk.def.id; best0=save.get("best_"+id); for(int k=0;k<2;k++) split[k]=0; cam=CHASE; rig={}; lastShot=-1; cut=true; save.n["track"]=pick; save.store(); sound.rewind(); }
+void Game::attract(){ page=HOME; pageT=0; dress(); uint32_t sd=seed?seed:uint32_t(arc4random()|1); race.start(R.w->trk,COP(),0,carsOn(R.w->trk.def),sd); race.laps=0; race.clock=5; float s=R.w->trk.len*(.30f+.1f*(int(t)%5)); for(int i=0;i<int(race.b.size());i++){ Body&b=race.b[i]; float q=s+(i?(i-3.2f)*7.5f:0); b.gear=4; b.prog=q; race.place(b,q,i%2?1.9f:-1.9f,35); b.hp=1; b.safe=i?1:1e9f; race.mind[i].rest=1+i*.7f; } cam=DRONE; rig={}; lastShot=-1; slowT=0; cut=true; }
+void Game::ride(){ page=RIDE; pageT=0; dress(); race.start(R.w->trk,int(riderList().size()),6.6f,carsOn(R.w->trk.def),seed?seed:uint32_t(arc4random()|1)); race.help=save.get("help")>.5f; person={}; person.fights=true; lapList.clear(); record=haveDelta=false; deltaT=toastT=slowT=lostT=wrongT=0; hpMe=hpYou=1; foe=-1; placeWas=0; placeT=9; auto&id=R.w->trk.def.id; best0=save.get("best_"+id); for(int k=0;k<2;k++) split[k]=0; cam=CHASE; rig={}; lastShot=-1; cut=true; save.n["track"]=pick; save.store(); sound.rewind(); }
 void Game::jump(float s){ race.clock=std::max(race.clock,5.f); for(int i=0;i<field();i++){ Body&b=race.b[i]; float q=s+(i?(i-3)*8.f:0); b.prog=q; b.lap=int(q/R.w->trk.len); b.sect=std::clamp(int((q/R.w->trk.len-b.lap)*3),0,2); b.gear=4; race.place(b,q,i?(i%2?2.f:-2.f):0,i?36:38); b.hp=1; } cut=true; rig={}; lastShot=-1; }
 bool Game::over(float x,float y,float w,float h){ bool o=mouse.x>=x&&mouse.x<=x+w&&mouse.y>=y&&mouse.y<=y+h; hot|=o; return o; }
 void Game::setHelp(bool on){ race.help=on; save.n["help"]=on; save.store(); }
@@ -25,11 +25,12 @@ void Game::setHelp(bool on){ race.help=on; save.n["help"]=on; save.store(); }
 void Game::update(float dt,const Keys&k){
     t+=dt; pageT+=dt; mouse=k.mouse; click=k.click; hot=false; auto hit=[&](int a,int b=-1){ for(int p:k.pressed) if(p==a||p==b) return true; return false; }; const bool busy=wipe>=0; if(page!=PAUSED){ toastT-=dt; deltaT-=dt; placeT+=dt; slowT=std::max(0.f,slowT-dt); }
     auto music=[&]{ bool on=sound.musicOn<.5f; sound.musicOn=on; save.n["music"]=on; save.store(); return on; }; if(hit(K_M)) say(music()?"MUSIC ON":"MUSIC OFF",1.6f);
-    struct Ear{ Game&g; float dt; ~Ear(){ if(!g.race.b.empty()) g.sound.listen(g.race,g.shot.eye,g.shot.at,dt,g.page==HOME?.32f:g.page==PAUSED?0:1,g.page==HOME?.42f:g.page==PAUSED?.75f:g.slowT>.2f?.35f:0,g.page==PAUSED?.6f:1,g.cut); } } ear{*this,dt};      // whatever happens below, the sound follows at the end
+    struct Ear{ Game&g; float dt; ~Ear(){ if(g.page==SHED) g.sound.listen(g.race,g.shot.eye,g.shot.at,dt,1,.12f,.55f,g.cut,g.bike); else if(!g.race.b.empty()) g.sound.listen(g.race,g.shot.eye,g.shot.at,dt,g.page==HOME?.32f:g.page==PAUSED?0:1,g.page==HOME?.42f:g.page==PAUSED?.75f:g.slowT>.2f?.35f:0,g.page==PAUSED?.6f:1,g.cut); } } ear{*this,dt};      // whatever happens below, the sound follows at the end
     if(ready){ ready=false; R.w=next; next=nullptr; loaded=asked; if(page==LOADING) go([&]{ attract(); }); else attract(); dim=1; }
     if(wipe>=0){ float w0=wipe; wipe+=dt/.75f; if(w0<.5f&&wipe>=.5f&&then){ auto f=then; then=nullptr; f(); } if(wipe>=1) wipe=-1; }
     dim+=((page==HOME&&loaded!=pick?.85f:0.f)-dim)*(1-expf(-dt*7)); if(page==LOADING) return;
     if(page==HOME&&!busy) homePage(k,dt);
+    if(page==SHED){ shedPage(k,dt,busy); return; }
     if(page==PAUSED&&!busy){ const int N=5; if(hit(K_UP,13)){ item=(item+N-1)%N; sound.play(Sound::CLICK); } if(hit(K_DOWN,1)){ item=(item+1)%N; sound.play(Sound::CLICK); } if(hit(K_ESC)) page=RIDE; else if(hit(K_ENTER,K_SPACE)||(click&&hot)){ if(item==0) page=RIDE; if(item==1) go([&]{ ride(); }); if(item==2) setHelp(!race.help); if(item==3) music(); if(item==4) go([&]{ attract(); }); } return; }
     if(page==RIDE&&!busy&&hit(K_ESC)){ page=PAUSED; item=0; return; }
     if(page==PAUSED) return;
@@ -75,6 +76,26 @@ void Game::startLamps(){ glow.clear(); lamps.clear(); if(page!=RIDE||race.clock>
 void Game::homePage(const Keys&k,float dt){
     int n=int(trackList().size()); auto hit=[&](int a,int b=-1){ for(int p:k.pressed) if(p==a||p==b) return true; return false; };
     int was=pick; if(hit(K_LEFT,0)) pick=(pick+n-1)%n; if(hit(K_RIGHT,2)) pick=(pick+1)%n; if(pick!=was) sound.play(Sound::CLICK); if(pick!=loaded&&pick!=asked&&(asked==loaded||ready)) ask(pick); if(hit(K_ESC)) quit=true;
-    if(hit(K_ENTER,K_SPACE)&&loaded==pick) go([&]{ ride(); });
+    if(hit(K_ENTER,K_SPACE)&&loaded==pick) go([&]{ shed(); });
 }
+// ================================================================ the bike page: all bikes stand in a queue on the road we picked, and choosing one lets the whole queue roll forward
+struct Spot { float s,d; bool back; float3 key,rim; };          // where on each road, which way they face, the colours of two extra lamps
+static const Spot SPOT[4]={ {2442,2.4f,false,v3(1,.86f,.70f),v3(1,.55f,.25f)}, {5028,-2.4f,true,v3(1,.95f,.88f),v3(1,.80f,.55f)}, {1980,2.2f,false,v3(1,.96f,.92f),v3(.75f,.88f,1)}, {4404,-2.6f,true,v3(1,.92f,.84f),v3(1,.16f,.55f)} };
+int Game::paintNow(int b){ return std::clamp(int(save.get("paint_"+bikeList()[b].id,paintOf(b))),0,int(paintList().size())-1); }
+void Game::dress(){ race.mine=bike; const Paint&p=paintList()[paintNow(bike)]; looks[0]={p.paint,p.suit,p.trim}; }          // our bike and our colours
+void Game::shed(){ page=SHED; pageT=0; race.start(R.w->trk,BIKES(),0,0,1); race.laps=0; race.clock=1; for(int i=0;i<BIKES();i++) race.b[i].bike=i; want=bike; rolled=want-.55f; since=0; blip=0; revs=.12f; for(float&x:bar) x=0; toastT=0; cut=true; }
+void Game::shedPage(const Keys&k,float dt,bool busy){
+    const int n=BIKES(); auto hit=[&](int a,int b=-1){ for(int p:k.pressed) if(p==a||p==b) return true; return false; }; const int was=want; since+=dt;
+    if(!busy){ if(hit(K_LEFT,0)) want--; if(hit(K_RIGHT,2)) want++; int c=paintNow(bike), c0=c, N=int(paintList().size()); if(hit(K_UP,13)) c=(c+N-1)%N; if(hit(K_DOWN,1)) c=(c+1)%N; if(c!=c0){ save.n["paint_"+bikeList()[bike].id]=c; sound.play(Sound::CLICK); }
+        if(hit(K_ESC)) go([&]{ attract(); }); if(hit(K_ENTER,K_SPACE)){ blip=1.5f; save.n["bike"]=bike; save.store(); go([&]{ ride(); }); } }
+    if(want!=was){ bike=((want%n)+n)%n; since=0; blip=0; sound.play(Sound::CLICK); }
+    // two short turns of the throttle once the new bike has rolled up
+    const float b0=since-.42f; if(b0>0&&b0-dt<=0) sound.play(Sound::CLUNK,.5f); const bool gas=blip>0?blip>.55f:(b0>.05f&&b0<.27f)||(b0>.62f&&b0<.95f); blip=std::max(0.f,blip-dt); revs+=((gas?1.f:.12f)-revs)*(1-expf(-dt*(gas?6.5f:3.4f)));
+    Spot P=SPOT[std::clamp(R.w->trk.def.biome,0,3)]; if(spot>=0){ P.s=spot; P.back=spotBack; P.d=P.back?-2.4f:2.4f; } const Track&T=R.w->trk; const float gap=2.95f; rolled+=(want-rolled)*(1-expf(-dt*5.5f)); float3 at=T.at(P.s,P.d); float yaw=T.dir(T.wrap(int(P.s/T.ds)))+(P.back?float(M_PI):0);
+    shedLooks.resize(n); for(int i=0;i<n;i++){ Body&b=race.b[i]; float q=remainderf(i-rolled-(n*.5f-1.35f),float(n))+(n*.5f-1.35f); if(q<0) q*=2.6f; const float s=P.s-(P.back?-1:1)*q*gap, go_=(P.back?-1:1)*race.gap(s,b.s), w=b.wheel+(fabsf(go_)<4?go_/.31f:0); race.place(b,s,P.d,0);          // whoever has had his turn leaves the picture quickly
+        if(P.back){ b.yaw+=float(M_PI); b.grade=-b.grade; } b.wheel=w; b.weapon=FIST; b.lean=-.17f; b.steer=-3.6f*smooth01(1-fabsf(q)*.8f)-.6f; b.rpm=i==bike&&since>.42f?revs:.12f; b.throttle=i==bike&&gas?1:0; b.shake=i==bike?revs*.10f:0; const Paint&p=paintList()[paintNow(i)]; shedLooks[i]={p.paint,p.suit,p.trim}; }
+    glow.clear(); lamps.clear(); shedLamps(at,yaw); shot=shedCamera(T,at,yaw,pageT); show.step(race,*R.w,dt,shot.eye,cut); glow.insert(glow.end(),show.spr.begin(),show.spr.end()); }
+// a soft lamp over the camera's shoulder and a coloured one behind, like a photographer would put them
+void Game::shedLamps(float3 at,float yaw){ const Track&T=R.w->trk; const Spot&P=SPOT[std::clamp(T.def.biome,0,3)]; const bool night=T.def.night>.3f; float3 f=v3(sinf(yaw),0,cosf(yaw)), r=v3(cosf(yaw),0,-sinf(yaw)); auto lamp=[&](float3 p,float reach,float3 c){ lamps.push_back({make_float4(at+p,reach),make_float4(c,0),simd_make_float4(0,0,0,-1)}); };
+    lamp(f*1.9f-r*2.5f+v3(0,2.3f,0),9,P.key*(night?30.f:34.f)); lamp(f*-.6f+r*2.3f+v3(0,2.0f,0),8,P.rim*(night?22.f:16.f)); }
 
