@@ -2,3 +2,4 @@ rash
 assets/
 rides/
 *.mp4
+build/

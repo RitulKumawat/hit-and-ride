@@ -31,9 +31,10 @@ Model loadModel(const std::string&path){
 }
 static id<MTLTexture> make(id<MTLDevice> d,id<MTLCommandQueue> q,uint8_t*px,int w,int h,bool srgb){
     MTLTextureDescriptor*t=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:srgb?MTLPixelFormatRGBA8Unorm_sRGB:MTLPixelFormatRGBA8Unorm width:w height:h mipmapped:YES]; t.usage=MTLTextureUsageShaderRead; id<MTLTexture> x=[d newTextureWithDescriptor:t];
-    [x replaceRegion:MTLRegionMake2D(0,0,w,h) mipmapLevel:0 withBytes:px bytesPerRow:w*4]; id<MTLCommandBuffer> cb=[q commandBuffer]; id<MTLBlitCommandEncoder> b=[cb blitCommandEncoder]; [b generateMipmapsForTexture:x]; [b endEncoding]; [cb commit]; return x;
+    [x replaceRegion:MTLRegionMake2D(0,0,w,h) mipmapLevel:0 withBytes:px bytesPerRow:w*4]; id<MTLCommandBuffer> cb=[q commandBuffer]; id<MTLBlitCommandEncoder> b=[cb blitCommandEncoder]; [b generateMipmapsForTexture:x]; [b optimizeContentsForGPUAccess:x]; [b endEncoding]; [cb commit]; return x;
 }
 id<MTLTexture> loadTex(id<MTLDevice> d,id<MTLCommandQueue> q,const std::string&f,bool srgb){ int w,h,c; uint8_t*p=stbi_load(f.c_str(),&w,&h,&c,4); if(!p){ fprintf(stderr,"cannot read %s\n",f.c_str()); exit(1);} auto t=make(d,q,p,w,h,srgb); stbi_image_free(p); return t; }
+id<MTLTexture> loadPacked(id<MTLDevice> d,id<MTLCommandQueue> q,const std::string&nf,const std::string&af){ int w,h,c,w2,h2; uint8_t*n=stbi_load(nf.c_str(),&w,&h,&c,4),*a=stbi_load(af.c_str(),&w2,&h2,&c,4); if(!n||!a||w!=w2||h!=h2){ fprintf(stderr,"cannot read %s\n",nf.c_str()); exit(1);} for(size_t i=0;i<size_t(w)*h;i++){ n[i*4+2]=a[i*4+1]; n[i*4+3]=a[i*4]; } auto t=make(d,q,n,w,h,false); stbi_image_free(n); stbi_image_free(a); return t; }
 id<MTLTexture> modelTex(id<MTLDevice> d,id<MTLCommandQueue> q,const Model&m,int i,bool srgb){ if(i<0) return nil; if(!m.imgFile[i].empty()) return loadTex(d,q,m.imgFile[i],srgb); int w,h,c; uint8_t*p=stbi_load_from_memory(m.imgData[i].data(),int(m.imgData[i].size()),&w,&h,&c,4); if(!p) return nil; auto t=make(d,q,p,w,h,srgb); stbi_image_free(p); return t; }
 Mesh upload(id<MTLDevice> d,const Geo&g){ Mesh m; if(g.i.empty()) return m; m.vb=[d newBufferWithBytes:g.v.data() length:g.v.size()*sizeof(Vtx) options:MTLResourceStorageModeShared]; m.ib=[d newBufferWithBytes:g.i.data() length:g.i.size()*4 options:MTLResourceStorageModeShared]; m.count=int(g.i.size()); return m; }
 void append(Geo&a,const Geo&b){ uint32_t o=uint32_t(a.v.size()); a.v.insert(a.v.end(),b.v.begin(),b.v.end()); a.i.reserve(a.i.size()+b.i.size()); for(auto i:b.i) a.i.push_back(i+o); }
@@ -41,3 +42,11 @@ void append(Geo&a,const Geo&b){ uint32_t o=uint32_t(a.v.size()); a.v.insert(a.v.
 Geo decimate(const Geo&g,float cell){ std::unordered_map<uint64_t,uint32_t> m; Geo o; std::vector<uint32_t> r(g.v.size());
     for(size_t i=0;i<g.v.size();i++){ auto&v=g.v[i]; auto k=[&](float x){ return uint64_t(int64_t(floorf(x/cell))+(1<<19))&0xfffff; }; uint64_t key=k(v.p.x)|k(v.p.y)<<20|k(v.p.z)<<40; key^=uint64_t((v.n.x>0)|(v.n.y>0)<<1|(v.n.z>0)<<2)<<61; auto it=m.find(key); if(it==m.end()){ it=m.emplace(key,uint32_t(o.v.size())).first; o.v.push_back(v);} r[i]=it->second; }
     for(size_t i=0;i<g.i.size();i+=3){ uint32_t a=r[g.i[i]],b=r[g.i[i+1]],c=r[g.i[i+2]]; if(a!=b&&b!=c&&a!=c){ o.i.push_back(a);o.i.push_back(b);o.i.push_back(c);} } return o; }
+
+// A leafy thing is many small separate pieces. Keep some of them and make those bigger, so the bush stays as full.
+Geo prune(const Geo&g,float keep){
+    size_t n=g.v.size(); std::vector<uint32_t> p(n); for(size_t i=0;i<n;i++) p[i]=uint32_t(i); auto f=[&](uint32_t x){ while(p[x]!=x) x=p[x]=p[p[x]]; return x; };
+    { std::unordered_map<uint64_t,uint32_t> at; for(size_t i=0;i<n;i++){ auto&v=g.v[i].p; auto k=[](float x){ return uint64_t(int64_t(roundf(x*20000))&0x1fffff); }; uint64_t key=k(v.x)|k(v.y)<<21|k(v.z)<<42; auto it=at.find(key); if(it==at.end()) at[key]=uint32_t(i); else p[f(uint32_t(i))]=f(it->second); } }
+    for(size_t i=0;i<g.i.size();i+=3){ p[f(g.i[i+1])]=f(g.i[i]); p[f(g.i[i+2])]=f(g.i[i]); }
+    std::vector<float3> c(n,v3(0,0,0)); std::vector<int> m(n,0); for(size_t i=0;i<n;i++){ uint32_t r=f(uint32_t(i)); c[r]+=v3(g.v[i].p.x,g.v[i].p.y,g.v[i].p.z); m[r]++; }
+    Geo o; float s=std::min(2.6f,powf(keep,-.42f)); std::vector<int> to(n,-1); for(size_t i=0;i<g.i.size();i+=3){ uint32_t r=f(g.i[i]); if(h01(int(r),17)>keep) continue; for(int k=0;k<3;k++){ uint32_t a=g.i[i+k]; if(to[a]<0){ to[a]=int(o.v.size()); Vtx v=g.v[a]; float3 q=c[r]/float(m[r]), x=q+(v3(v.p.x,v.p.y,v.p.z)-q)*s; v.p={x.x,x.y,x.z}; o.v.push_back(v); } o.i.push_back(to[a]); } } return o; }

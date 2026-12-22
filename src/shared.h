@@ -1,5 +1,4 @@
-// Included by both the C++ game and the Metal shaders, so the ground under the
-// physics and the ground on the screen are the same function.
+// Included by both the C++ game and the Metal shaders.
 #ifndef SHARED_H
 #define SHARED_H
 #ifdef __METAL_VERSION__
@@ -28,37 +27,30 @@ FN float vnoise(float x,float y){
 FN float fbm(float x,float y,int oct){ float s=0,a=.5f; for(int i=0;i<oct;i++){ s+=a*(vnoise(x,y)-.5f); float t=x*1.6f-y*1.2f; y=x*1.2f+y*1.6f+7.3f; x=t+3.1f; a*=.5f; } return s; }
 FN float ridge(float x,float y,int oct){ float s=0,a=.5f,w=1; for(int i=0;i<oct;i++){ float n=1-fabs(vnoise(x,y)*2-1); n*=n; s+=a*n*w; w=n; float t=x*1.6f-y*1.2f; y=x*1.2f+y*1.6f+7.3f; x=t+3.1f; a*=.5f; } return s; }
 
-// ---- the road, as functions of z
-FN float road_x(float z)  { return 90*sin(z/410) + 38*sin(z/173+1.3f) + 14*sin(z/97+0.4f); }
-FN float road_dx(float z) { return 90/410.f*cos(z/410) + 38/173.f*cos(z/173+1.3f) + 14/97.f*cos(z/97+0.4f); }
-FN float road_y(float z)  { return 25 + 7.5f*sin(z/290+0.7f) + 3.2f*sin(z/127+2.0f); }
-FN float road_d(float x,float z){ float g=road_dx(z); return (x-road_x(z))/sqrt(1+g*g); }   // metres right of the centre line
-#define ROAD_HALF 5.5f
+enum Biome { COAST=0, DESERT=1, ALPINE=2, CITY=3 };
+#define VERGE 1.3f                     // gravel strip outside the edge line, part of the road mesh
+#define H_MIN -20.0f                   // the height map stores 0..1 between these
+#define H_RANGE 520.0f
+#define RD_MAX 64.0f                   // distance to the road is stored up to here
+// small bumps the 2 m height map is too coarse for; none on or beside the road
+FN float detail(float x,float z,float roadDist,float edge){ return ((vnoise(x*.45f,z*.45f)-.5f)*.26f+(vnoise(x*1.3f+7,z*1.3f)-.5f)*.09f)*sstep(edge+1.5f,edge+6,roadDist); }
 
-FN float terrain(float x,float z,int oct){
-    float d=road_d(x,z), a=fabs(d), ry=road_y(z), h;
-    float n=fbm(x*.013f,z*.013f,oct);
-    if(d<0){                                   // inland: a cut bank, then hills
-        float cut=vnoise(z*.011f,7.7f);
-        h=ry + sstep(6.5f,17+8*cut,a)*(1.0f+9*cut*cut) + sstep(18,430,a)*(38+190*ridge(x*.0016f,z*.0016f,oct<5?oct:5)) + sstep(7,40,a)*n*(13+30*sstep(60,400,a));
-    } else {                                   // seaward: a verge, then down to the beach
-        float D=48+70*vnoise(z*.0055f,3.1f), t=sstep(8,D,a);
-        h=lerpf(ry,-7,t) + sstep(7,24,a)*n*(12-6*t);
-    }
-    return h - .16f*sstep(5.4f,7.0f,a);
-}
-
-FN bool has_rail(int chunk){ return h01(chunk,3)>.35f; }                      // crash barrier on the sea side of this 100 m
-
-struct Vtx { pf3 p, n; pf2 uv; u8x4 col, mr, jn, wt; };       // mr = metal, rough, clear coat, kind
+struct Vtx { pf3 p, n; pf2 uv; u8x4 col, mr, jn, wt; };       // mr = metal, rough, clear coat, kind (255 = lamp, 200 = takes the paint colour)
 struct Frame {
     float4x4 viewProj, viewProjNJ, prevViewProjNJ, invViewProj, shadow[3];
     float4 eye, prevEye;           // w = time
-    float4 sun, sunCol;            // sun.w = sky rotation
+    float4 sun, sunCol;            // sun.w = sky rotation, sunCol.w = night 0..1
     float4 right, up, fwd;
-    float4 res;                    // width, height, 1/width, 1/height
-    float4 jitter;                 // xy jitter in ndc, z frame number, w speed
+    float4 res;                    // output width, height, 1/width, 1/height
+    float4 inres;                  // the same for the smaller picture we light, before upscaling
+    float4 jitter;                 // xy jitter in pixels, z frame number, w speed
+    float4 map;                    // world x,z of the map corner, 1/size, metres per texel
+    float4 look;                   // wetness, haze, exposure, menu blur
+    float4 roadc;                  // half width, length of the lap, biome, texture lod bias
 };
-struct Obj { float4x4 model, prev; float4 tint; int32_t tex, kind, skinned, pad; };
+struct Light { float4 posR; float4 col; float4 dir; };         // position + reach, colour, direction + cosine of the cone (-1 = all round)
+struct Obj { float4x4 model, prev; float4 tint, tint2; int32_t tex, kind, skinned, pad; };
+struct Sprite { float4 pos; float4 col; float4 misc; };         // position + size, colour + opacity, turn, kind (0 smoke, 1 glow, 2 spark), stretch, seed
+struct UIV { float2 pos, uv; float4 col; float4 box; float4 kind; };   // box = half size, radius, softness; kind.x = 0 shape, 1 letters, 2 picture
 struct Inst { float4 posScale; float4 rot; };                 // yaw in rot.x, tilt in y,z, random in w
 #endif

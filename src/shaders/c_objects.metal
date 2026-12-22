@@ -1,0 +1,61 @@
+// ================= bikes, riders, roadside things
+struct Xf { float3 p,q,n; };
+static Xf posed(Vtx v,constant Obj&o,constant float4x4*J,constant float4x4*K){
+    float3 p=float3(v.p), n=float3(v.n), q=p;
+    if(o.skinned){ float4 w=float4(v.wt)/255, a=0,b=0; float3 c=0; for(int i=0;i<4;i++) if(w[i]>0){ a+=J[v.jn[i]]*float4(p,1)*w[i]; b+=K[v.jn[i]]*float4(p,1)*w[i]; c+=(J[v.jn[i]]*float4(n,0)).xyz*w[i]; } p=a.xyz/max(a.w,.001f); q=b.xyz/max(b.w,.001f); n=c; }
+    return {(o.model*float4(p,1)).xyz,(o.prev*float4(q,1)).xyz,normalize((o.model*float4(n,0)).xyz)};
+}
+static float4 vcol(Vtx v,constant Obj&o){ float4 c=float4(v.col)/255; c.rgb*=c.rgb; if(v.mr.w==200) c.rgb=o.tint.rgb; else if(o.kind==0||o.kind==2) c.rgb*=o.kind==2?o.tint.rgb:float3(1); return c; }
+vertex VO mesh_vs(uint id [[vertex_id]], constant Frame&f [[buffer(0)]], constant Obj&ob [[buffer(1)]], const device Vtx*V [[buffer(2)]], constant float4x4*J [[buffer(3)]], constant float4x4*K [[buffer(4)]]) {
+    Vtx v=V[id]; Xf x=posed(v,ob,J,K); if(v.mr.w==100){ float r=float(v.jn.x)*.001f, ds=distance(x.p,f.eye.xyz); float3 e=x.n*(max(r,ds*.00085f)-r); x.p+=e; x.q+=e; }     // wires never get thinner than a pixel
+    return {f.viewProj*float4(x.p,1),x.p,x.q,x.n,float3(v.p),v.uv,vcol(v,ob),float4(v.mr)/255};
+}
+vertex ShO mesh_sh(uint id [[vertex_id]], constant float4x4&m [[buffer(0)]], constant Obj&ob [[buffer(1)]], const device Vtx*V [[buffer(2)]], constant float4x4*J [[buffer(3)]]) { Vtx v=V[id]; Xf x=posed(v,ob,J,J); return {m*float4(x.p,1),v.uv}; }
+static float3 turn(float3 p,Inst i){ float c=cos(i.rot.x),s=sin(i.rot.x); return float3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c); }
+static float3 placed(Vtx v,Inst i,constant Obj&ob,float t){ float3 p=turn(float3(v.p)*i.posScale.w,i)+i.posScale.xyz; if(ob.kind==2){ float h=max(0.f,float(v.p.y))*i.posScale.w; p.xz+=float2(.8,.35)*(sin(t*2.1f+i.posScale.x+p.y*1.4f)*.016f+sin(t*5.3f+p.x*3+p.z*2)*.004f)*h; } return p; }
+vertex VO inst_vs(uint id [[vertex_id]], uint in [[instance_id]], constant Frame&f [[buffer(0)]], constant Obj&ob [[buffer(1)]], const device Vtx*V [[buffer(2)]], const device Inst*I [[buffer(3)]]) {
+    Vtx v=V[id]; Inst i=I[in]; float3 p=placed(v,i,ob,f.eye.w); float4 c=vcol(v,ob); c.rgb*=.72f+.56f*i.rot.w; return {f.viewProj*float4(p,1),p,p,normalize(turn(float3(v.n),i)),float3(v.p),v.uv,c,float4(v.mr)/255};
+}
+vertex ShO inst_sh(uint id [[vertex_id]], uint in [[instance_id]], constant float4x4&m [[buffer(0)]], constant Obj&ob [[buffer(1)]], const device Vtx*V [[buffer(2)]], const device Inst*I [[buffer(3)]], constant float&t [[buffer(4)]]) { Vtx v=V[id]; return {m*float4(placed(v,I[in],ob,t),1),v.uv}; }
+fragment void sh_fs(ShO v [[stage_in]], texture2d<float> B [[texture(0)]]) { if(B.sample(smpR,v.uv,bias(-1.f)).a<.35f) discard_fragment(); }
+
+static float3 tipped(float3 N,float3 w,float2 uv,float3 n){ float3 dp1=dfdx(w),dp2=dfdy(w); float2 d1=dfdx(uv),d2=dfdy(uv); float3 q2=cross(dp2,N),q1=cross(N,dp1), T=q2*d1.x+q1*d2.x, Bt=q2*d1.y+q1*d2.y; float im=rsqrt(max(max(dot(T,T),dot(Bt,Bt)),1e-20f)); return normalize(T*im*n.x+Bt*im*n.y+N*n.z); }
+static float edgeAt(float x,float w,float s){ return smoothstep(w+s,w-s,fabs(x)); }
+// one-piece racing suit, painted and stitched by position on the body (centimetres, arms out sideways)
+static void leathers(float3 p,constant Obj&ob,thread float3&c,thread float3&N,thread float&rough,thread float&coat) {
+    float ax=fabs(p.x); bool arm=ax>20&&p.y>120, glove=ax>69, boot=p.y<=27; float3 blk=float3(.016), A=ob.tint.rgb, B=ob.tint2.rgb; c=blk; rough=.47f; coat=0; float aa=max(fwidth(p.x)+fwidth(p.y),.05f), h=0, soft=1;
+    auto bump=[&](float x,float w){ h+=smoothstep(w,0.f,fabs(x)); };
+    if(!arm&&p.y>98){ float v=p.y-128-ax*.55f; c=mix(c,B,edgeAt(v,7.6f,aa)); c=mix(c,A,edgeAt(v,6.2f,aa)); if(p.y>137+ax*.2f) c=mix(c,A,.95f); if(p.z<0&&ax<7.5f&&p.y>118){ c=blk*1.3f; rough=.38f; soft=.2f; } bump(v-7.6f,.35f); bump(ax-7.5f,p.z<0?.4f:.01f); bump(ax,p.z>0?.35f:.01f); if(p.z>0&&ax<.55f){ c=float3(.35); rough=.35f; } }
+    if(arm){ float b=ax-34; c=mix(c,B,edgeAt(b,5.2f,aa)); c=mix(c,A,edgeAt(b,3.8f,aa)); bump(b-5.2f,.35f); bump(b+5.2f,.35f); float el=ax-47; if(p.z<1&&fabs(el)<6){ c=mix(c,blk*2.2f,.9f); rough=.36f; soft=.15f; bump(fabs(el)-6,.4f); } bump(ax-61,.4f); }
+    if(glove){ c=blk*1.2f; rough=.55f; float k=ax-70.5f; bump(k,.5f); if(fabs(k)<1.6f) c=A; if(ax>77&&p.y>136){ c=blk*3; rough=.25f; soft=.1f; } }
+    if(p.y<98&&!boot){ float sx=edgeAt(p.z+1,2.6f,aa)*step(9.f,ax)*step(56.f,p.y); c=mix(c,A,sx); bump(fabs(p.z+1)-2.6f,.3f*step(9.f,ax)); float2 kq=float2(p.y-50,(ax-9.5f)*1.3f); float kn=length(kq)-7.5f; if(p.z>1){ if(kn<0){ c=blk*1.8f; rough=.34f; soft=.15f; } bump(kn,.45f); } bump(p.y-97,.5f); if(p.y>78&&p.z<-3){ c=blk*.9f; rough=.62f; } }
+    if(boot){ c=blk*.9f; rough=.30f; coat=.15f; bump(p.y-26,.6f); bump(p.y-17,.35f); if(p.y>9&&p.y<23&&p.z>2) { c=A; } if(p.y<2.2f){ c=blk*.6f; rough=.8f; coat=0; } }
+    // wrinkles where leather folds: finer round elbows, knees and waist
+    float fold=arm?smoothstep(14.f,2.f,fabs(ax-47))+.35f:smoothstep(16.f,3.f,fabs(p.y-54))+smoothstep(14.f,2.f,fabs(p.y-101))*.9f+.30f; float e=.45f; float3 q=arm?p.yxz*float3(.20f,.42f,.20f):p*float3(.20f,.42f,.20f);
+    auto W=[&](float3 z){ return vnoise(z.x+z.z*1.3f,z.y+z.z*.3f)+.42f*vnoise(z.x*2.1f-z.z*2,z.y*2.3f+5); }; float w0=W(q); float3 g=float3(W(q+float3(e,0,0))-w0,W(q+float3(0,e,0))-w0,W(q+float3(0,0,e))-w0)/e; if(arm) g=g.yxz; N=normalize(N-.115f*fold*soft*g);
+    c*=1-.75f*saturate(h); rough=mix(rough,.7f,saturate(h)); float gr=vnoise(p.x*7+p.z*5,p.y*7+p.z*3); rough+=.13f*(gr-.5f); c*=.93f+.14f*vnoise(p.x*.35f+p.z*.2f,p.y*.35f);
+}
+fragment GB mesh_fs(VO v [[stage_in]], bool front [[front_facing]], constant Frame&f [[buffer(0)]], constant Obj&ob [[buffer(1)]], texture2d<float> B [[texture(0)]], texture2d<float> Nt [[texture(1)]], texture2d<float> M [[texture(2)]]) {
+    float3 V=normalize(f.eye.xyz-v.w), N=normalize(v.n); if(dot(N,V)<-.15f) N=-N; float3 c=v.col.rgb; float metal=v.mr.x, rough=v.mr.y, coat=v.mr.z, ao=1, trans=0, type=0, lb=f.roadc.w;
+    if(ob.tex&1){ float4 s=B.sample(smpR,v.uv,bias(ob.kind==2?lb-.7f:lb)); if(ob.kind==2){ trans=.6f; } if(LEAFY&&s.a<(ob.kind==2?.35f:.5f)) discard_fragment(); c*=s.rgb; }
+    if(ob.tex&4){ float3 m=M.sample(smpR,v.uv,bias(lb)).rgb; ao=ob.kind==3?1:m.r; rough=m.g; metal=m.b; }
+    if(ob.tex&2) N=tipped(N,v.w,v.uv,Nt.sample(smpR,v.uv,bias(lb)).rgb*2-1);
+    if(ob.kind==1) leathers(v.b,ob,c,N,rough,coat);
+    if(ob.kind==3){ float l=lum(c); c=mix(c,ob.tint.rgb*(.35f+l*3),smoothstep(.02f,.06f,l)*.0f); }
+    if(v.mr.w>.99f&&ob.kind==0){ type=1; coat=v.mr.z; }                          // a lamp: its brightness travels in the coat channel
+    // very small shiny details would sparkle: soften them when they are smaller than a pixel
+    float3 dn=fwidth(N); rough=sqrt(saturate(rough*rough+min(dot(dn,dn)*.25f,.12f)));
+    return {float4(sqrt(saturate(c)),ao),float4(N,clamp(rough,.045f,1.f)),float4(metal,coat,trans,type),motion(v.w,v.pw,f)};
+}
+
+// ================= smoke, dust, sparks and the glow round lamps; drawn after the lighting
+struct SO { float4 pos [[position]]; float2 q; float4 col; float4 misc; float depth; };
+vertex SO sprite_vs(uint id [[vertex_id]], uint in [[instance_id]], constant Frame&f [[buffer(0)]], const device Sprite*S [[buffer(1)]]) {
+    Sprite s=S[in]; float2 q=float2((0x32>>id)&1,(0x2C>>id)&1)*2-1; float3 c=s.pos.xyz; float cs=cos(s.misc.x),sn=sin(s.misc.x); float2 r=float2(q.x*cs-q.y*sn,q.x*sn+q.y*cs)*s.pos.w*float2(1,1); if(s.misc.y>1.5f){ r=float2(q.x*s.misc.z,q.y); r=float2(r.x*cs-r.y*sn,r.x*sn+r.y*cs)*s.pos.w; }
+    float3 w=c+f.right.xyz*r.x+f.up.xyz*r.y; return {f.viewProj*float4(w,1),q,s.col,s.misc,dot(w-f.eye.xyz,f.fwd.xyz)};
+}
+fragment float4 sprite_fs(SO v [[stage_in]], constant Frame&f [[buffer(0)]], depth2d<float> Z [[texture(0)]], texture2d<float> Nz [[texture(1)]]) {
+    float r=length(v.q); if(r>1) discard_fragment(); float zz=Z.read(uint2(v.pos.xy)), dz=.1f/max(zz,1e-6f)-v.depth;
+    if(v.misc.y>.5f){ float g=v.misc.y>1.5f?smoothstep(1.f,.0f,r):pow(1-r,2.6f); return float4(v.col.rgb*g*v.col.a*(v.misc.y>1.5f?step(0.f,dz):smoothstep(-.8f,.2f,dz)),0); }
+    float n=Nz.sample(smpR,v.q*.21f+v.misc.w).r*.62f+Nz.sample(smpR,v.q*.55f+v.misc.w*1.7f).g*.38f, a=smoothstep(1.f,.25f,r+(n-.5f)*1.15f)*v.col.a*saturate(dz/.7f); return float4(v.col.rgb*(.72f+.56f*n)*a,a);
+}

@@ -2,8 +2,9 @@
 """Downloads every outside asset the game uses. All free to use; see ../CREDITS.md."""
 import json,os,sys,urllib.request,concurrent.futures as cf
 G=os.path.dirname(os.path.abspath(__file__)); H={'User-Agent':'game-asset-fetch/1.0'}
-SKY=['belfast_sunset_puresky','evening_road_01_puresky','kloppenheim_06_puresky','industrial_sunset_02_puresky']
-TEX=['worn_asphalt','asphalt_04','clean_asphalt','aerial_grass_rock','dry_ground_rocks','sparse_grass','rocky_terrain_02','sandy_gravel_02']
+SKY=['kloppenheim_06_puresky','kloofendal_48d_partly_cloudy_puresky','table_mountain_1_puresky','qwantani_moon_noon_puresky']
+TEX=['asphalt_02','asphalt_04','clean_asphalt','dry_ground_rocks','sparse_grass','rocky_terrain_02','withered_grass','leafy_grass','rocky_trail','rock_face_03',
+     'red_sand','cracked_red_ground','cliff_side','forrest_ground_01','forest_ground_04','rock_08','rock_face_04','snow_02','grass_ground','concrete_pavement','concrete_floor_worn_001']
 MOD=['grass_medium_01','grass_bermuda_01','searsia_lucida','namaqualand_boulder_02','modular_electricity_poles','shrub_01','island_tree_02']
 OBJ={'bike_naked':'0897a975845647919728095d117a6255','bike_cafe':'c02dec85ac0541b8ab6dd56098706b50'}
 def raw(u): return urllib.request.urlopen(urllib.request.Request(u,headers=H),timeout=90).read()
