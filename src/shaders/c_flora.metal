@@ -19,7 +19,7 @@ static float3 impAt(uint id,Inst i,constant ImpInfo&k,float2 towards,thread floa
 vertex ImO imp_vs(uint id [[vertex_id]], uint in [[instance_id]], constant Frame&f [[buffer(0)]], constant ImpInfo&k [[buffer(1)]], const device Inst*I [[buffer(3)]]) { Inst i=I[in]; ImO o; o.w=impAt(id,i,k,f.eye.xz-i.posScale.xz,o.uv,o.layer,o.r,o.d); o.pos=f.viewProj*float4(o.w,1); o.tint=leafTone(k.tint,i.rot); return o; }
 fragment GB imp_fs(ImO v [[stage_in]], constant Frame&f [[buffer(0)]], texture2d_array<float> A [[texture(0)]], texture2d_array<float> Nt [[texture(1)]]) {
     float lod=A.calculate_clamped_lod(smpC,v.uv); float4 a=A.sample(smpC,v.uv,v.layer,bias(-.35f)); if(a.a*(1+.30f*lod)<mix(.22f,.60f,ign(v.pos.xy,f.jitter.z))) discard_fragment();
-    float4 n=Nt.sample(smpC,v.uv,v.layer); float3 t=n.xyz*2-1; return {float4(sqrt(saturate(a.rgb*v.tint)),n.w),float4(normalize(v.r*t.x+float3(0,t.y,0)+v.d*t.z),.60f),float4(0,0,.8f,0),motion(v.w,v.w,f)};
+    float4 n=Nt.sample(smpC,v.uv,v.layer); float3 t=n.xyz*2-1; if(f.art.x==2) a.rgb=float3(1,.17f,0)/max(v.tint,.05f); return {float4(sqrt(saturate(a.rgb*v.tint)),n.w),float4(normalize(v.r*t.x+float3(0,t.y,0)+v.d*t.z),.60f),float4(0,0,.8f,0),motion(v.w,v.w,f)};
 }
 struct ImS { float4 pos [[position]]; float2 uv; uint layer [[flat]]; };
 vertex ImS imp_sh(uint id [[vertex_id]], uint in [[instance_id]], constant float4x4&m [[buffer(0)]], constant ImpInfo&k [[buffer(1)]], const device Inst*I [[buffer(3)]], constant float4&sun [[buffer(5)]]) { Inst i=I[in]; float3 R,D; ImS o; float3 w=impAt(id,i,k,sun.xz,o.uv,o.layer,R,D); o.pos=m*float4(w,1); return o; }

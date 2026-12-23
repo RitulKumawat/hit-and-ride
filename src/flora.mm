@@ -42,3 +42,8 @@ void FloraSet::load(id<MTLDevice> dev,id<MTLCommandQueue> q,const std::string&ro
     if(biome==DESERT){ shrub.cell=2.4f; shrub.reach=330; shrub.nearRoad=.9f; shrub.lo=.8f; shrub.hi=1.9f; shrub.lod0=9; shrub.lod1=28; shrub.slope=.30f; tree.cell=11; tree.reach=900; tree.nearRoad=4.5f; tree.lo=1.3f; tree.hi=2.7f; tree.lod0=22; tree.lod1=70; tree.slope=.25f; }
     shrub.side=int(shrub.reach*2/shrub.cell/8+1)*8; tree.side=int(tree.reach*2/tree.cell/8+1)*8; tree.family=1; int t=0; for(auto&p:kind) t+=(p.wood[0].count+p.leaf[0].count)/3; printf("%zu kinds of plants, %d triangles up close\n",kind.size(),t/int(kind.size()));
 }
+
+#include "../third_party/stb_image_write.h"
+void FloraSet::save(id<MTLDevice> dev,id<MTLCommandQueue> q,const std::string&dir) const {
+    const int S=int(impA.width); id<MTLBuffer> b=[dev newBufferWithLength:S*S*4 options:MTLResourceStorageModeShared];
+    for(int i=0;i<int(impA.arrayLength);i++){ id<MTLCommandBuffer> cb=[q commandBuffer]; id<MTLBlitCommandEncoder> e=[cb blitCommandEncoder]; [e copyFromTexture:impA sourceSlice:i sourceLevel:0 sourceOrigin:MTLOriginMake(0,0,0) sourceSize:MTLSizeMake(S,S,1) toBuffer:b destinationOffset:0 destinationBytesPerRow:S*4 destinationBytesPerImage:S*S*4]; [e endEncoding]; [cb commit]; [cb waitUntilCompleted]; stbi_write_png((dir+"/plant-"+std::to_string(i/VIEWS)+"-"+std::to_string(i%VIEWS)+".png").c_str(),S,S,4,b.contents,S*4); } }
