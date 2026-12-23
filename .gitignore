@@ -1,7 +1,10 @@
 rash
-assets/
+assets/*
+!assets/cards/
 rides/
 *.mp4
 build/
 save.txt
 __pycache__/
+.venv/
+.DS_Store
