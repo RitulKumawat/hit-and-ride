@@ -17,7 +17,7 @@ A motorbike racing game where you are allowed to hit the other riders. It is wri
 
 ## Install it
 
-Both files are on the page [Releases](https://github.com/RitulKumawat/hit-and-ride/releases).
+Both files are on the page [Releases](https://github.com/rmind-org/hit-and-ride/releases).
 
 **Windows 10 or 11.** Start `HitAndRide-Setup.exe`, press INSTALL, done. It needs a processor with AVX2 (most since 2013), a graphics chip with Direct3D 11.1 and 900 MB of space, but no administrator and no internet. You get an entry in the Start menu, a shortcut on the desktop if you like, and can remove the game again under Settings > Apps. The file is not signed with a paid certificate, so Windows may say "Windows protected your PC": click *More info*, then *Run anyway*.
 
