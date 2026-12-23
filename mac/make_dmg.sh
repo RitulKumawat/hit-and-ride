@@ -20,7 +20,11 @@ for p in searsia_burchellii searsia_lucida fir_sapling_medium quiver_tree_01 qui
 rsync -a "${SKIP[@]}" assets "$R/"; du -sh "$R"
 xattr -cr "$APP"; codesign --force --options runtime --timestamp=none --sign "${SIGN:--}" "$APP"; codesign --verify --strict "$APP"
 # does the finished app find everything? One picture of every road, taken by the app itself
-mkdir -p dist/check; for t in coast desert alpine city; do SAVES="$PWD/dist/check/saves" MUTE=1 "$IN/MacOS/HitAndRide" --track $t --demo x --size 1280x720 --shot "dist/check/$t.png" --script "w2 enter w1 enter w9 #" > "dist/check/$t.txt" 2>&1 && echo "$t: ok" || { echo "$t: the app stopped"; tail -5 "dist/check/$t.txt"; [ -n "${CI:-}" ] || exit 1; }; done
+mkdir -p dist/check; for t in coast desert alpine city; do SAVES="$PWD/dist/check/saves" MUTE=1 "$IN/MacOS/HitAndRide" --track $t --demo x --size 1280x720 --shot "dist/check/$t.png" --script "w2 enter w1 enter w9 #" > "dist/check/$t.txt" 2>&1 && echo "$t: ok" || { echo "$t: the app stopped"; tail -5 "dist/check/$t.txt"; exit 1; }; done
+# and does it open its window? The computer rides for half a minute, then the app is asked to quit
+SAVES="$PWD/dist/check/saves" MUTE=1 WINDOW=1 DEMO=1 LOG=1 "$IN/MacOS/HitAndRide" > dist/check/window.txt 2>&1 & P=$!; sleep 30; screencapture -x dist/check/window.png || true
+kill -0 $P || { echo "the window closed by itself"; tail -20 dist/check/window.txt; exit 1; }; grep fps dist/check/window.txt | tail -3; grep -q fps dist/check/window.txt || { echo "the window draws nothing"; tail -20 dist/check/window.txt; kill $P; exit 1; }
+osascript -e 'with timeout of 15 seconds' -e 'tell application id "io.github.ritulkumawat.hitandride" to quit' -e 'end timeout' || true; sleep 3; kill $P 2>/dev/null && echo "the app did not quit when asked" || echo "the app quits when asked"; ls -l dist/check/saves
 codesign --verify --strict "$APP"          # it must not have written into itself
 mkdir dist/dmg; cp -R "$APP" dist/dmg/; ln -s /Applications dist/dmg/Applications; for try in 1 2 3; do hdiutil create -volname "Hit and Ride" -srcfolder dist/dmg -fs HFS+ -format ULMO -ov dist/HitAndRide.dmg && break; sleep 10; done; rm -rf dist/dmg
 hdiutil verify dist/HitAndRide.dmg; ls -lh dist/HitAndRide.dmg; shasum -a 256 dist/HitAndRide.dmg
