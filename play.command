@@ -4,7 +4,7 @@ cd "$(dirname "$0")" || exit 1
 if [ ! -f assets/.complete ]; then
   echo "Fetching the free models and photos (once, about 1 GB)..."
   [ -x .venv/bin/python ] || python3 -m venv .venv || exit 1
-  .venv/bin/pip install -q numpy scipy pillow && .venv/bin/python fetch_assets.py && touch assets/.complete || exit 1
+  .venv/bin/pip install -q --disable-pip-version-check numpy scipy pillow && .venv/bin/python fetch_assets.py && touch assets/.complete || exit 1
 fi
 if [ ! -x rash ] || [ -n "$(find src third_party -newer rash -name '*.[hmc]*' ! -name '*.metal' | head -1)" ]; then echo "Building..."; ./build.sh || exit 1; fi
 cat <<'KEYS'
