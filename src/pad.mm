@@ -1,9 +1,9 @@
 // Controllers on a Mac, through Apple's GameController and CoreHaptics. On Windows: win/pad.cpp
-#include "pad.h"
 #ifdef __APPLE__
 #import <CoreHaptics/CoreHaptics.h>
 #import <Foundation/Foundation.h>
 #import <GameController/GameController.h>
+#include "pad.h"          // after Apple's headers: they have an uint8 of their own
 #include <atomic>
 // One grip. macOS does not take the wave itself, as the DualSense does on Windows; it takes how strong and how sharp the vibration is, many times a second. So the wave is calculated here as well, and measured.
 @interface Grip : NSObject { @public CHHapticEngine*engine; id<CHHapticAdvancedPatternPlayer> player; float was,sharp; } @end
