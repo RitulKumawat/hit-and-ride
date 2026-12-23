@@ -1,6 +1,8 @@
 // The night city: house fronts along the streets, shops and neon, lamps, side streets, a harbour, and a skyline behind it all.
+#ifdef __APPLE__
 #import <CoreText/CoreText.h>
 #import <CoreGraphics/CoreGraphics.h>
+#endif
 #include "name.h"
 #include "props.h"
 #include "math.h"
@@ -14,6 +16,7 @@ static const char*BLADE[16]={"HOTEL","NOODLES","BAR","ARCADE","KARAOKE","TATTOO"
 static const char*BIG[8][2]={{GAME_NAME,"TONIGHT. NO RULES."},{"RATTLE TYRES","GRIP LIKE A GRUDGE"},{"HOLLER MOTOR OIL","KEEP IT LOUD"},{"SEVENTH GEAR","COFFEE STRONGER THAN YOU"},{"LOW SIDE LEATHERS","SLIDE IN STYLE"},{"LOUD PIPE CLUB","NEIGHBOURS HATE US"},{"NO BRAKES DINER","OPEN ALL NIGHT"},{"GRIT & SONS","WE FIX WHAT YOU BENT"}};
 static const char*WAY[4][2]={{"HARBOUR","OLD TOWN"},{"DOWNTOWN","MARKET ST"},{"DOCKS","AIRPORT"},{"RING ROAD","ALL ROUTES"}};
 static R4 shopR(int i){ return {(i%4)*.25f+.001f,(i/4)*96/2048.f+.001f,(i%4)*.25f+.249f,((i/4)*96+96)/2048.f-.001f}; } static R4 bladeR(int i){ return {i/16.f+.001f,.25f,i/16.f+.0615f,.4995f}; } static R4 bigR(int i){ return {(i%4)*.25f,(1024+(i/4)*256)/2048.f,(i%4)*.25f+.25f,(1280+(i/4)*256)/2048.f}; } static R4 wayR(int i){ return {i*.25f,.75f,i*.25f+.25f,.875f}; } static const R4 ARR={.001f,.876f,.124f,.999f}, ARL={.124f,.876f,.001f,.999f};
+#ifdef __APPLE__
 id<MTLTexture> paintNeon(id<MTLDevice> d,id<MTLCommandQueue> q,const std::string&root){
     const int S=2048; std::vector<uint8_t> px(S*S*4,0); CGColorSpaceRef cs=CGColorSpaceCreateWithName(kCGColorSpaceSRGB); CGContextRef c=CGBitmapContextCreate(px.data(),S,S,8,S*4,cs,kCGImageAlphaPremultipliedLast); CGContextTranslateCTM(c,0,S); CGContextScaleCTM(c,1,-1);
     auto C=[](uint32_t h,float a=1){ return CGColorCreateSRGB((h>>16&255)/255.,(h>>8&255)/255.,(h&255)/255.,a); }; auto fill=[&](uint32_t h,CGRect r){ CGColorRef k=C(h); CGContextSetFillColorWithColor(c,k); CGContextFillRect(c,r); CGColorRelease(k); };
@@ -28,6 +31,9 @@ id<MTLTexture> paintNeon(id<MTLDevice> d,id<MTLCommandQueue> q,const std::string
     { float y=1792; fill(0x060403,CGRectMake(0,y,256,256)); CGContextSetRGBFillColor(c,1,.60,.03,1); for(int j=0;j<13;j++)for(int i=0;i<13;i++){ int a=i-(6-abs(j-6)); if(a>=2&&a<=5) CGContextFillEllipseInRect(c,CGRectMake(12+i*18,y+11+j*18,14,14)); } }        // an arrow of lamps
     MTLTextureDescriptor*t=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm_sRGB width:S height:S mipmapped:YES]; id<MTLTexture> x=[d newTextureWithDescriptor:t]; [x replaceRegion:MTLRegionMake2D(0,0,S,S) mipmapLevel:0 withBytes:px.data() bytesPerRow:S*4]; id<MTLCommandBuffer> cb=[q commandBuffer]; id<MTLBlitCommandEncoder> b=[cb blitCommandEncoder]; [b generateMipmapsForTexture:x]; [b endEncoding]; [cb commit]; CGContextRelease(c); CGColorSpaceRelease(cs); for(auto f:F) CFRelease(f); return x;
 }
+#else
+#include "../win/paint_neon.h"
+#endif
 
 // ---------------------------------------------------------------- one house
 struct Spec { int style=0, mat=0, nf=5, gk=1, recess=18, seed=0, unit=1; float fh=3.3f, bay=2.8f, ww=.5f, wh=.56f, sill=.24f, gh=4.4f, lit=.45f; float3 tint=v3(.8f,.8f,.8f); };

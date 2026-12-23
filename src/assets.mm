@@ -1,5 +1,12 @@
 #include "assets.h"
+#ifdef __APPLE__
+#import <Foundation/Foundation.h>
+#include <mutex>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 #include "math.h"
+#include <algorithm>
 #include <unordered_map>
 #define CGLTF_IMPLEMENTATION
 #include "../third_party/cgltf.h"
@@ -29,14 +36,29 @@ Model loadModel(const std::string&path){
     if(d->skins_count){ auto&s=d->skins[0]; for(size_t i=0;i<s.joints_count;i++){ float b[16]; cgltf_accessor_read_float(s.inverse_bind_matrices,i,b,16); float4x4 M; memcpy(&M,b,64); M=simd_inverse(M); m.skin.bind.push_back(M.columns[3].xyz); m.skin.name.push_back(s.joints[i]->name?s.joints[i]->name:""); int par=-1; for(size_t k=0;k<s.joints_count;k++) if(s.joints[k]==s.joints[i]->parent) par=int(k); m.skin.parent.push_back(par); } }
     cgltf_free(d); return m;
 }
+std::string cacheOf(const std::string&root){
+#ifdef __APPLE__
+    static std::string d; static std::once_flag once; std::call_once(once,[&]{ d=root+"/assets/cache"; if(root.find(".app/Contents/")!=std::string::npos&&access((d+"/.prepared").c_str(),R_OK)){ d=std::string([NSSearchPathForDirectoriesInDomains(NSCachesDirectory,NSUserDomainMask,YES).firstObject UTF8String])+"/Hit and Ride"; mkdir(d.c_str(),0755); } }); return d;
+#else
+    return root+"/assets/cache";
+#endif
+}
+#ifdef __APPLE__
 static id<MTLTexture> make(id<MTLDevice> d,id<MTLCommandQueue> q,uint8_t*px,int w,int h,bool srgb){
     MTLTextureDescriptor*t=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:srgb?MTLPixelFormatRGBA8Unorm_sRGB:MTLPixelFormatRGBA8Unorm width:w height:h mipmapped:YES]; t.usage=MTLTextureUsageShaderRead; id<MTLTexture> x=[d newTextureWithDescriptor:t];
     [x replaceRegion:MTLRegionMake2D(0,0,w,h) mipmapLevel:0 withBytes:px bytesPerRow:w*4]; id<MTLCommandBuffer> cb=[q commandBuffer]; id<MTLBlitCommandEncoder> b=[cb blitCommandEncoder]; [b generateMipmapsForTexture:x]; [b optimizeContentsForGPUAccess:x]; [b endEncoding]; [cb commit]; return x;
 }
+#else
+static id<MTLTexture> make(id<MTLDevice> d,id<MTLCommandQueue>,uint8_t*px,int w,int h,bool srgb){ return d->newTexture(srgb?MTLPixelFormatRGBA8Unorm_sRGB:MTLPixelFormatRGBA8Unorm,w,h,px,w*4,0); }
+#endif
 id<MTLTexture> loadTex(id<MTLDevice> d,id<MTLCommandQueue> q,const std::string&f,bool srgb){ int w,h,c; uint8_t*p=stbi_load(f.c_str(),&w,&h,&c,4); if(!p){ fprintf(stderr,"cannot read %s\n",f.c_str()); exit(1);} auto t=make(d,q,p,w,h,srgb); stbi_image_free(p); return t; }
 id<MTLTexture> loadPacked(id<MTLDevice> d,id<MTLCommandQueue> q,const std::string&nf,const std::string&af){ int w,h,c,w2,h2; uint8_t*n=stbi_load(nf.c_str(),&w,&h,&c,4),*a=stbi_load(af.c_str(),&w2,&h2,&c,4); if(!n||!a||w!=w2||h!=h2){ fprintf(stderr,"cannot read %s\n",nf.c_str()); exit(1);} for(size_t i=0;i<size_t(w)*h;i++){ n[i*4+2]=a[i*4+1]; n[i*4+3]=a[i*4]; } auto t=make(d,q,n,w,h,false); stbi_image_free(n); stbi_image_free(a); return t; }
 id<MTLTexture> modelTex(id<MTLDevice> d,id<MTLCommandQueue> q,const Model&m,int i,bool srgb){ if(i<0) return nil; if(!m.imgFile[i].empty()) return loadTex(d,q,m.imgFile[i],srgb); int w,h,c; uint8_t*p=stbi_load_from_memory(m.imgData[i].data(),int(m.imgData[i].size()),&w,&h,&c,4); if(!p) return nil; auto t=make(d,q,p,w,h,srgb); stbi_image_free(p); return t; }
+#ifdef __APPLE__
 Mesh upload(id<MTLDevice> d,const Geo&g){ Mesh m; if(g.i.empty()) return m; m.vb=[d newBufferWithBytes:g.v.data() length:g.v.size()*sizeof(Vtx) options:MTLResourceStorageModeShared]; m.ib=[d newBufferWithBytes:g.i.data() length:g.i.size()*4 options:MTLResourceStorageModeShared]; m.count=int(g.i.size()); return m; }
+#else
+Mesh upload(id<MTLDevice> d,const Geo&g){ Mesh m; if(g.i.empty()) return m; m.vb=d->newBuffer(g.v.data(),g.v.size()*sizeof(Vtx),sizeof(Vtx)); m.ib=d->newBuffer(g.i.data(),g.i.size()*4,4,BufferIndex); m.count=int(g.i.size()); return m; }
+#endif
 void append(Geo&a,const Geo&b){ uint32_t o=uint32_t(a.v.size()); a.v.insert(a.v.end(),b.v.begin(),b.v.end()); a.i.reserve(a.i.size()+b.i.size()); for(auto i:b.i) a.i.push_back(i+o); }
 // Fewer triangles for far-away or repeated things: snap points to a grid and drop what collapses.
 Geo decimate(const Geo&g,float cell){ std::unordered_map<uint64_t,uint32_t> m; Geo o; std::vector<uint32_t> r(g.v.size());

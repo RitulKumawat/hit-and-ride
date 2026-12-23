@@ -1,6 +1,13 @@
 #pragma once
+#include <string>
+std::string cacheOf(const std::string&root);          // the folder for everything that is worked out once: assets/cache, or, for a Mac app that came without it, a folder of the user (an app must not write into itself)
 #import <Metal/Metal.h>
 #include "shared.h"
+#ifdef __APPLE__
+#define POOL @autoreleasepool          // throws away what macOS leaves behind in a worker thread
+#else
+#define POOL
+#endif
 #include <string>
 #include <vector>
 #include <functional>

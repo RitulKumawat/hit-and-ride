@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <cstring>
 #include <string>
-struct RideHead { char magic[4]={'K','M','0','4'}; int32_t body=sizeof(Body), car=sizeof(Car); char track[19]={}; int8_t paint=0; int32_t laps=0; uint32_t seed=0; };          // paint = colour of our bike + 1
+struct RideHead { char magic[4]={'K','M','0','5'}; int32_t body=sizeof(Body), car=sizeof(Car); char track[19]={}; int8_t paint=0; int32_t laps=0; uint32_t seed=0; };          // paint = colour of our bike + 1
 struct RideWriter {
     FILE*f=nullptr; char*mem=nullptr; size_t len=0; FILE*m=nullptr; int n=0; std::vector<uint8_t> out;
     bool open(const std::string&p,const Race&r,int paint=0){ return open(fopen(p.c_str(),"wb"),r,paint); }
@@ -16,14 +16,14 @@ struct RideWriter {
     ~RideWriter(){ close(); }
 };
 struct RideReader {
-    RideHead h; bool old=false; FILE*f=nullptr,*m=nullptr; std::vector<uint8_t> raw,zip; int riders=1;
+    RideHead h; bool old=false, items=true; FILE*f=nullptr,*m=nullptr; std::vector<uint8_t> raw,zip; int riders=1;
     bool open(const std::string&p){ return open(fopen(p.c_str(),"rb")); }
     bool open(FILE*from){ if(m) fclose(m); if(f) fclose(f); m=nullptr; f=from; if(!f) return false; char mg[4]; if(fread(mg,4,1,f)!=1) return false; rewind(f);
         if(!memcmp(mg,"KM03",4)){ struct{ char m[4]; int32_t body,riders; char track[20]; } o; if(fread(&o,sizeof o,1,f)!=1||o.body!=120) return false; old=true; riders=o.riders; memcpy(h.track,o.track,19); h.paint=0; return true; }
-        return !memcmp(mg,"KM04",4)&&fread(&h,sizeof h,1,f)==1&&h.body==sizeof(Body)&&h.car==sizeof(Car); }
+        items=!memcmp(mg,"KM05",4); return (items||!memcmp(mg,"KM04",4))&&fread(&h,sizeof h,1,f)==1&&h.body>=int(offsetof(Body,nitro))&&h.body<=int(sizeof(Body))&&h.car==sizeof(Car); }          // KM04 = before there was anything to collect
     bool next(Race&r){          // the next 1/60 s into r; false at the end
         if(old){ r.b.resize(riders); r.doll.resize(riders); r.car.clear(); r.events.clear(); for(auto&b:r.b){ float v[24]; int32_t i[6]; if(fread(v,sizeof v,1,f)!=1||fread(i,sizeof i,1,f)!=1) return false; b={}; memcpy((void*)&b,v,sizeof v); b.hint=i[0]; b.gear=i[1]; b.lap=i[2]; b.bike=i[3]; b.sect=i[4]; b.place=i[5]; } int32_t n; if(fread(&n,4,1,f)!=1||n<0||n>1000) return false; for(int k=0;k<n;k++){ struct{ int kind,rider; float p; } e; if(fread(&e,12,1,f)!=1) return false; r.events.push_back({e.kind,e.rider,e.p}); } r.t+=1/60.f; r.clock=r.b[0].lapT0; return true; }
-        for(int go=0;go<2;go++){ if(m&&r.read(m)) return true; if(m){ fclose(m); m=nullptr; } uint32_t z[2]; if(fread(z,8,1,f)!=1||z[0]>64u<<20||z[1]>64u<<20) return false; zip.resize(z[1]); raw.resize(z[0]+1); if(fread(zip.data(),1,z[1],f)!=z[1]||compression_decode_buffer(raw.data(),z[0],zip.data(),z[1],nullptr,COMPRESSION_LZFSE)!=z[0]) return false; m=fmemopen(raw.data(),z[0],"rb"); if(!m) return false; }
+        for(int go=0;go<2;go++){ if(m&&r.read(m,h.body,items)) return true; if(m){ fclose(m); m=nullptr; } uint32_t z[2]; if(fread(z,8,1,f)!=1||z[0]>64u<<20||z[1]>64u<<20) return false; zip.resize(z[1]); raw.resize(z[0]+1); if(fread(zip.data(),1,z[1],f)!=z[1]||compression_decode_buffer(raw.data(),z[0],zip.data(),z[1],nullptr,COMPRESSION_LZFSE)!=z[0]) return false; m=fmemopen(raw.data(),z[0],"rb"); if(!m) return false; }
         return false; }
     bool seek(int picture){          // the next call of next() gives this picture (60 a second); new rides only
         if(old||fseek(f,sizeof(RideHead),SEEK_SET)) return false; if(m){ fclose(m); m=nullptr; } for(int k=picture/60;k>0;k--){ uint32_t z[2]; if(fread(z,8,1,f)!=1||fseek(f,long(z[1]),SEEK_CUR)) return false; } Race r; for(int k=picture%60;k>0;k--) if(!next(r)) return false; return true; }

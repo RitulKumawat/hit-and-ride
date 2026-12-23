@@ -1,4 +1,4 @@
-// Included by both the C++ game and the Metal shaders.
+// Included by the C++ game, the Metal shaders and, on Windows, the HLSL shaders.
 #ifndef SHARED_H
 #define SHARED_H
 #ifdef __METAL_VERSION__
@@ -6,6 +6,12 @@
 using namespace metal;
 #define FN static inline
 typedef packed_float3 pf3; typedef packed_float2 pf2; typedef uchar4 u8x4;
+#elif defined(HLSL)
+#define FN
+#define uint32_t uint
+#define int32_t int
+#define fabs abs
+typedef float3 pf3; typedef float2 pf2; typedef uint u8x4;          // u8x4: four bytes in one number, taken apart in the shader
 #else
 #include <simd/simd.h>
 #include <cmath>
@@ -28,7 +34,14 @@ FN float vnoise(float x,float y){
 FN float fbm(float x,float y,int oct){ float s=0,a=.5f; for(int i=0;i<oct;i++){ s+=a*(vnoise(x,y)-.5f); float t=x*1.6f-y*1.2f; y=x*1.2f+y*1.6f+7.3f; x=t+3.1f; a*=.5f; } return s; }
 FN float ridge(float x,float y,int oct){ float s=0,a=.5f,w=1; for(int i=0;i<oct;i++){ float n=1-fabs(vnoise(x,y)*2-1); n*=n; s+=a*n*w; w=n; float t=x*1.6f-y*1.2f; y=x*1.2f+y*1.6f+7.3f; x=t+3.1f; a*=.5f; } return s; }
 
+#ifdef HLSL
+#define COAST 0
+#define DESERT 1
+#define ALPINE 2
+#define CITY 3
+#else
 enum Biome { COAST=0, DESERT=1, ALPINE=2, CITY=3 };
+#endif
 #define VERGE 1.3f                     // gravel strip outside the edge line, part of the road mesh
 #define H_MIN -20.0f                   // the height map stores 0..1 between these
 #define H_RANGE 520.0f

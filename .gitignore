@@ -8,3 +8,6 @@ save.txt
 __pycache__/
 .venv/
 .DS_Store
+.tools/
+*.exe
+dist/

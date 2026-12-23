@@ -23,7 +23,7 @@ struct Scene {                                                               // 
     Heard bike[6]; struct Pass { float gain=0,pan=0,rate=1,size=0; } car[3]; float siren=0,sirenPan=0,sirenRate=1;      // cars and the police, rate = pitch change because they move
     float wind=0,gravel=0,skid=0,roll=0,sea=0,hum=0,insects=0,rain=0,scrape=0,world=1,music=1,muffle=0; };
 struct Sound {
-    enum { HIT=1, CLUNK, THUD, PUNCH, BEEP, GO, CLICK, CHIME, WHOOSH, HORN, SIREN, CLUB, CHAINHIT, CRASH, SWISH };
+    enum { HIT=1, CLUNK, THUD, PUNCH, BEEP, GO, CLICK, CHIME, WHOOSH, HORN, SIREN, CLUB, CHAINHIT, CRASH, SWISH, PICK, BLAST };
     void start(); void stop();                                                // live through the loudspeakers
     void render(float*l,float*r,float*fxL,float*fxR,int n);                   // the next n samples; fx = the same without music
     void listen(const Race&g,simd_float3 eye,simd_float3 at,float dt,float world,float muffle,float music,bool cut,int only=-1);      // where the ear is, how loud the world is, how far away the music sounds; only = every other engine is off

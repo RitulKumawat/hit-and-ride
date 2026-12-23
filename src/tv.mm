@@ -1,14 +1,14 @@
 #include "tv.h"
 #include <algorithm>
 static FILE*memory(const Tape&t){ return fmemopen(t.p,t.n,"rb"); }
-static const char*vehicle(const std::string&id){ static const std::map<std::string,const char*> N={{"sedan","A CAR"},{"wagon","A CAR"},{"compact","A CAR"},{"pickup","A PICKUP"},{"boxtruck","A TRUCK"},{"taxi","A TAXI"},{"citybus","A BUS"},{"schoolbus","A SCHOOL BUS"},{"postvan","THE POST VAN"},{"towtruck","A TOW TRUCK"}}; auto i=N.find(id); return i==N.end()?"A CAR":i->second; }
+static const char*vehicle(const std::string&id){ static const std::map<std::string,const char*> N={{"suv","AN SUV"},{"muscle","A MUSCLE CAR"},{"offroad","A 4X4"},{"ute","A PICKUP"},{"lifted","A PICKUP"},{"van","A VAN"},{"ambulance","AN AMBULANCE"},{"lorry","A LORRY"},{"armored","AN ARMOURED TRUCK"},{"icecream","THE ICE CREAM TRUCK"},{"motorhome","A MOTORHOME"},{"townbus","A BUS"},{"taxi","A TAXI"},{"schoolbus","A SCHOOL BUS"}}; auto i=N.find(id); return i==N.end()?"A CAR":i->second; }
 // everything worth seeing in a recording
 static std::vector<Moment> scan(RideReader&rd,const Track&T){
-    static const char*const W[4]={"","BAT","CHAIN","BATON"}; std::vector<Moment> all; Race r; r.trk=&T; int place=0, hitCar=-99, hitRail=-99; std::string met; const auto&P=riderList();
+    std::vector<Moment> all; Race r; r.trk=&T; int place=0, hitCar=-99, hitRail=-99; std::string met; const auto&P=riderList();
     for(int f=0;rd.next(r);f++){ auto name=[&](int i){ return P[std::clamp(r.b[i].who,0,int(P.size())-1)].name; }; const Body&me=r.b[0]; auto add=[&](int kind,int who,int by,float worth,const std::string&t){ all.push_back({f,kind,who,by,worth,r.clock,t}); };
         for(auto&e:r.events){ if(e.kind==HIT_CAR&&e.rider==0){ hitCar=f; float best=1e9f; for(auto&c:r.car){ float d=hypotf(c.x-me.x,c.z-me.z); if(d<best){ best=d; met=vehicle(carList()[c.model].id); } } } if(e.kind==HIT_RAIL&&e.rider==0) hitRail=f;
             if(e.kind==GO) add(GO,0,-1,1.5f,"THE START"); if(e.kind==FINISH&&e.rider==0) add(FINISH,0,-1,99,me.place==1?"THE WINNER":"THE FINISH"); if(e.kind==BUSTED) add(BUSTED,0,COP(),99,"BUSTED");
-            if(e.kind==FELL&&e.rider>=0&&e.rider<int(r.b.size())){ const Body&v=r.b[e.rider]; const float sp=std::max(fabsf(v.speed),hypotf(v.bvx,v.bvz)); if(e.by==0){ int w=me.weapon&3; add(FELL,e.rider,0,12+sp*.10f+(w?2:0),"YOU KNOCKED OFF "+name(e.rider)+(w?std::string(" WITH THE ")+W[w]:"")); }
+            if(e.kind==FELL&&e.rider>=0&&e.rider<int(r.b.size())){ const Body&v=r.b[e.rider]; const float sp=std::max(fabsf(v.speed),hypotf(v.bvx,v.bvz)); if(e.by==0){ int w=me.weapon; add(FELL,e.rider,0,12+sp*.10f+(w?2:0),"YOU KNOCKED OFF "+name(e.rider)+(w?std::string(" WITH THE ")+weaponName(w):"")); }
                 else if(e.rider==0&&e.by>0) add(FELL,0,e.by,8+sp*.12f,name(e.by)+" KNOCKED YOU OFF"); else if(e.rider==0) add(FELL,0,-1,(f-hitCar<20?9:4)+sp*.16f,f-hitCar<20?"YOU MET "+met:f-hitRail<20?"YOU AND THE BARRIER":"YOU LET GO");
                 else if(fabsf(r.gap(v.s,me.s))<45) add(FELL,e.rider,e.by,4+sp*.05f,e.by>0?name(e.by)+" KNOCKED OFF "+name(e.rider):name(e.rider)+" IS DOWN"); } }
         if(place>1&&me.place==1&&r.clock>12&&me.state==RIDING) add(BACK,0,-1,5,"YOU TAKE THE LEAD"); place=me.place; }

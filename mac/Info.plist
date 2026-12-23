@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key><string>Hit and Ride</string>
+	<key>CFBundleDisplayName</key><string>HIT &amp; RIDE</string>
+	<key>CFBundleIdentifier</key><string>io.github.ritulkumawat.hitandride</string>
+	<key>CFBundleExecutable</key><string>HitAndRide</string>
+	<key>CFBundleIconFile</key><string>icon</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleShortVersionString</key><string>VERSION</string>
+	<key>CFBundleVersion</key><string>VERSION</string>
+	<key>LSMinimumSystemVersion</key><string>15.0</string>
+	<key>LSApplicationCategoryType</key><string>public.app-category.racing-games</string>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSPrincipalClass</key><string>NSApplication</string>
+	<key>GCSupportsGameMode</key><true/>
+	<key>GCSupportedGameControllers</key>
+	<array><dict><key>ProfileName</key><string>ExtendedGamepad</string></dict></array>
+	<key>NSHumanReadableCopyright</key><string>Ritul Kumawat. Models and pictures by others: see CREDITS.md</string>
+</dict>
+</plist>

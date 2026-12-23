@@ -1,4 +1,6 @@
+#ifdef __APPLE__
 #import <AVFoundation/AVFoundation.h>
+#endif
 #include "sound.h"
 #include "math.h"
 using namespace snd;
@@ -32,6 +34,8 @@ float Sound::oneShot(Shot&h){
         case CRASH: { over(2.2f); static const float F[9]={148,236,391,577,842,1290,1930,2870,4150}; float x=0; for(int k=0;k<4;k++){ float u=t-(k?.05f+.15f*k*(.6f+.8f*d.u()):0); if(u<=0) continue; float a=k?.55f/k:1; for(int i=0;i<9;i++) x+=sinf(TURN*F[i]*(1+.07f*k+.05f*(v1-1))*u)*expf(-u/(.26f-.022f*i))*a*.13f; x+=n*expf(-u/.025f)*a*.7f; } float gl=t>.03f?expf(-(t-.03f)/.35f):0; x+=(r.u()<.02f*gl+.002f?r.n()*1.6f:0)*gl+n*gl*.05f; return (x+tone(52*(1+.8f*expf(-t/.04f)),.14f)*1.3f)*(.35f+.75f*h.power); }
         case SWISH: over(.30f); { float e=t<.09f?t/.09f:expf(-(t-.09f)/.05f); float c=sinf(TURN*(320+1500*t)*t); return n*(.55f+.45f*c)*e*e*.20f*h.power; }
         case BEEP: case GO: { float f=h.what==GO?988:659, L=h.what==GO?.55f:.15f; over(L+.3f); float e=t<L?1:expf(-(t-L)/.04f); return (sinf(TURN*f*t)+.35f*sinf(TURN*2*f*t)+.2f*sinf(TURN*3*f*t))*e*.30f*h.power*std::min(1.f,t/.004f); }
+        case PICK: { over(.7f); float x=0; static const float N[3]={72,79,84}; for(int i=0;i<3;i++){ const float u=t-i*.055f; if(u>0) x+=(sinf(TURN*hz(N[i])*u)+.4f*sinf(TURN*hz(N[i])*2*u))*expf(-u/.16f)*std::min(1.f,u/.002f); } return x*.20f*h.power; }          // something collected
+        case BLAST: { over(2.6f); const float up=1-expf(-t/.05f), e=up*expf(-std::max(0.f,t-1.5f)/.35f); return (n*(.40f+.25f*sinf(TURN*(38+9*t)*t))+sinf(TURN*(70+55*up)*t+2.2f*sinf(TURN*33*t))*.55f+n*expf(-t/.02f)*.8f)*e*.34f*h.power; }          // nitro
         case CLICK: over(.09f); return (tone(1750,.010f)*.35f+tone(880,.018f)*.25f)*h.power;
         case CHIME: { over(2.4f); static const float N[4]={76,79,83,88}; float x=0; for(int i=0;i<4;i++){ float u=t-i*.085f; if(u>0) x+=sinf(TURN*hz(N[i])*u+1.6f*expf(-u/.2f)*sinf(TURN*hz(N[i])*3.5f*u))*expf(-u/.55f)*std::min(1.f,u/.002f); } return x*.16f*h.power; }
         case WHOOSH: over(.6f); { float e=t<.22f?t/.22f:expf(-(t-.22f)/.09f); return (n*.5f+sinf(TURN*(140+900*t)*t)*.05f)*e*e*.30f*h.power; }
@@ -51,7 +55,7 @@ void Sound::render(float*L,float*Rr,float*fl,float*fr,int n){
         l+=roll1(a)*s.roll*.75f; rr+=roll1.z*s.roll*.75f; if(s.gravel>.002f){ float gr=(r.u()<.05f?r.n()*4:0)+a*.35f; gravel1(gr); gravel2(gr); float x=(gravel1.bp+gravel2.bp*.6f)*s.gravel*.32f; l+=x; rr+=x*.85f; } if(s.skid>.002f){ float e=a*.6f; skid1(e); skid2(e); float x=tanhf((skid1.bp+skid2.bp*.5f)*2.2f)*s.skid*.085f; l+=x; rr+=x; }
         if(s.sea>.01f){ waveV+=(waves(r.n())*220-waveV)*.00003f; sea1(b); float x=sea1.lp*(.55f+.45f*std::clamp(waveV,-1.f,1.f))*s.sea*.040f; l+=x; rr+=x*.7f; } if(s.insects>.01f){ phIns+=1/SR; if(phIns>10) phIns-=10; float z=sinf(TURN*4150*phIns)*std::max(0.f,sinf(TURN*31*phIns))*(sinf(TURN*.8f*phIns)>-.2f?1:0)*s.insects*.0030f; rr+=z; l+=z*.4f; } if(s.hum>.01f){ ins(a); l+=ins.lp*s.hum*.012f; rr+=ins.lp*s.hum*.012f; }
         if(s.rain>.01f){ if(r.u()<.0009f) dropE=.35f+.65f*r.u(); dropE*=.9958f; rain1(b); rain2(a*dropE); float x=(rain1.bp*.030f+rain1.hp*.010f)*s.rain, y=rain2.bp*.10f*s.rain; l+=x+y; rr+=x*.8f+rain1.lp*.010f*s.rain+y*.6f; }
-        for(auto&h:playing) if(h.what){ float p=(h.pan+1)*TURN/8, x=oneShot(h)*.55f; bool menu=h.what==CLICK||h.what==CHIME||h.what==BEEP||h.what==GO||h.what==WHOOSH; float k=menu?1/std::max(.2f,worG):1; l+=x*cosf(p)*1.414f*k; rr+=x*sinf(p)*1.414f*k; wet+=x*(menu?.1f:.8f); }
+        for(auto&h:playing) if(h.what){ float p=(h.pan+1)*TURN/8, x=oneShot(h)*.55f; bool menu=h.what==CLICK||h.what==CHIME||h.what==BEEP||h.what==GO||h.what==WHOOSH||h.what==PICK; float k=menu?1/std::max(.2f,worG):1; l+=x*cosf(p)*1.414f*k; rr+=x*sinf(p)*1.414f*k; wet+=x*(menu?.1f:.8f); }
         for(int k=0;k<3;k++) if(carS[k].gain>.002f){ auto&c=carS[k]; float e=k==0?a:k==1?b:-a; tyre[k](e); carPh[k]+=(c.size>0?38.f:56.f)*c.rate/SR; carPh[k]-=floorf(carPh[k]); float p1=carPh[k]*TURN; hum_[k](sinf(p1)+.6f*sinf(p1*2+1)+.45f*sinf(p1*3+2)+.3f*sinf(p1*4.5f)); float x=(tyre[k].bp*.55f+tyre[k].lp*.25f+hum_[k].lp*(c.size>0?.34f:.20f))*c.gain*.34f, p=(c.pan+1)*TURN/8; l+=x*cosf(p)*1.414f; rr+=x*sinf(p)*1.414f; wet+=x*.4f; }
         if(s.siren>.004f){ sirLfo+=.52f/SR; sirLfo-=floorf(sirLfo); float up=.5f-.5f*cosf(TURN*sirLfo); sirPh+=(640+520*up)*s.sirenRate/SR; sirPh-=floorf(sirPh); float w0=sinf(TURN*sirPh), x=tanhf(2.2f*w0+.5f*sinf(TURN*2*sirPh))*s.siren*.074f, p=(s.sirenPan+1)*TURN/8; l+=x*cosf(p)*1.414f; rr+=x*sinf(p)*1.414f; wet+=x*1.2f; }
         if(s.scrape>.004f){ if(r.u()<.0016f) scrE=.5f+r.u(); scrE*=.9990f; float e=a*(.35f+scrE); scr1(e); scr2(e); scr3(b); float x=(scr1.bp*.8f+scr2.bp*.6f+scr3.bp*.5f)*std::min(1.2f,s.scrape)*.34f; l+=x; rr+=x*.92f; wet+=x*.3f; }
@@ -60,5 +64,7 @@ void Sound::render(float*L,float*Rr,float*fl,float*fr,int n){
         float pk=std::max(fabsf(l+ml),fabsf(rr+mr)); limit+=(std::min(1.f,.60f/std::max(pk,1e-5f))-limit)*(pk*limit>.60f?.08f:.00012f); auto soft=[](float x){ float a=fabsf(x); return a<.60f?x:copysignf(.60f+.11f*tanhf((a-.60f)/.11f),x);          /* never above .71: compressing the sound for a video adds a little on top */ }; L[i]=soft((l+ml)*limit); Rr[i]=soft((rr+mr)*limit); if(fl){ fl[i]=soft(l*limit); fr[i]=soft(rr*limit); } }
     playing.erase(std::remove_if(playing.begin(),playing.end(),[](const Shot&h){ return h.what==0; }),playing.end()); if(tune) beat=at/SR*tune->bpm/60; }
 
+#ifdef __APPLE__          // on Windows: win/sound.cpp
 void Sound::start(){ if(getenv("MUTE")) return; AVAudioEngine*e=[AVAudioEngine new]; AVAudioFormat*f=[[AVAudioFormat alloc]initStandardFormatWithSampleRate:SR channels:2]; Sound*me=this; AVAudioSourceNode*n=[[AVAudioSourceNode alloc]initWithFormat:f renderBlock:^OSStatus(BOOL*silence,const AudioTimeStamp*t,AVAudioFrameCount c,AudioBufferList*o){ me->render((float*)o->mBuffers[0].mData,(float*)o->mBuffers[1].mData,nullptr,nullptr,int(c)); return noErr; }]; [e attachNode:n]; [e connect:n to:e.mainMixerNode format:f]; NSError*er=nil; if(![e startAndReturnError:&er]) fprintf(stderr,"no sound: %s\n",er.localizedDescription.UTF8String); live=(void*)CFBridgingRetain(@[e,n]); }
 void Sound::stop(){ if(live){ NSArray*a=(NSArray*)CFBridgingRelease(live); [(AVAudioEngine*)a[0] stop]; live=nullptr; } }
+#endif
