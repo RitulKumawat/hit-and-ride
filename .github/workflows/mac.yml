@@ -1,0 +1,53 @@
+# Builds the Mac app and its .dmg on one of GitHub's own Macs. The finished file is at the bottom of the run's page, under "Artifacts".
+name: Mac app
+on:
+  push:
+    branches: [main, 'mac-*']
+    paths: ['src/**', 'mac/**', 'tools/**', 'third_party/**', 'version.txt', 'build.sh', 'fetch_assets.py', '.github/workflows/mac.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  dmg:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile
+        run: ./build.sh
+      - name: Look for the models and pictures of an earlier run
+        id: kept
+        uses: actions/cache/restore@v4
+        with:
+          path: assets
+          key: assets-${{ hashFiles('fetch_assets.py', 'tools/cut_bikes.py', 'tools/shrink_glb.py', 'assets/cards/*') }}
+      - name: Fetch the free models and pictures
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -q --disable-pip-version-check numpy scipy pillow
+          .venv/bin/python fetch_assets.py
+          touch assets/.complete
+      - uses: actions/cache/save@v4
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          path: assets
+          key: ${{ steps.kept.outputs.cache-primary-key }}
+      - name: Make the app and the .dmg
+        run: bash mac/make_dmg.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: check
+          path: dist/check
+          if-no-files-found: ignore
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HitAndRide-mac
+          path: dist/HitAndRide.dmg
+          compression-level: 0
+          retention-days: 30
