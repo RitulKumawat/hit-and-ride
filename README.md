@@ -42,11 +42,20 @@ The first start takes a few minutes, because it downloads the free models and ph
 
 ### On Windows
 
-The Windows version, with everything it needs, is on the branch [`windows`](https://github.com/RitulKumawat/hit-and-ride/tree/windows).
+You need Windows 10 or 11 (64 bit), a processor with AVX2 (most since 2013), a graphics chip with Direct3D 11.1 and about 5 GB of free disk space. Get the code with `git clone` or "Download ZIP" and double-click `play.cmd`.
 
-### Make the .dmg
+The first start fetches a compiler, Python, and the free models and photos (about 1.4 GB in all), and builds the game. It takes some minutes. Apart from your saves, everything stays in this folder and nothing is installed.
 
-`mac/make_dmg.sh` makes `dist/HitAndRide.dmg`, after `play.command` has run once. Nobody needs to own a Mac for that: `.github/workflows/mac.yml` does it on one of GitHub's. Every push to `main` that changes the game starts it, and the .dmg then hangs on the page of that run. The version number is in `version.txt`, the logo is drawn by `tools/make_logo.py`.
+It has only been tested on one Windows 11 laptop. With its GeForce RTX 3050 the game runs at 60 pictures a second in full HD.
+
+### Make the installers
+
+| | Command | Result |
+|---|---|---|
+| Windows | `.tools\python\python.exe win\pack.py`, after the game has run once | `dist/HitAndRide-Setup.exe`, 515 MB |
+| Mac | `mac/make_dmg.sh`, after `play.command` has run once | `dist/HitAndRide.dmg` |
+
+Nobody needs to own a Mac for the second one: `.github/workflows/mac.yml` does it on one of GitHub's. Every push to `main` that changes the game starts it, and the .dmg then hangs on the page of that run. The version number is in `version.txt`, the logo is drawn by `tools/make_logo.py`.
 
 ## Playing
 
@@ -117,6 +126,8 @@ I made it in one night, in about five hours, with Claude Opus 5.6. Claude wrote 
 | `src/tv.mm` | The replay cameras |
 | `src/feel.h`, `src/pad.h`, `src/pad.mm` | What a DualSense lets the hands feel; controllers |
 | `fetch_assets.py` | Downloads the models, photos and typefaces |
+| `win/` | The Windows version: window, sound, text, controllers, Direct3D 11, and the same shaders in HLSL |
+| `win/installer/`, `win/pack.py` | The setup program and what packs the game into it |
 | `mac/` | The Mac app and its .dmg |
 | `tools/` | Small programs for testing, and for cutting the bikes into parts |
 
