@@ -10,7 +10,7 @@ static float3 aces(float3 c){ const float3x3 A=float3x3(float3(.59719,.07600,.02
 static float3 film(float3 c){ const float p=max3(c.r,c.g,c.b)+1e-4f, q=aces(float3(p)).g; float3 keep=c/p*q; keep=mix(keep,float3(q),.85f*smoothstep(2.2f,16.f,p)); return mix(aces(c),keep,.5f); }
 static float3 squash(float3 x){ return x/(1+max3(x.r,x.g,x.b)); }
 fragment float4 post_fs(FS v [[stage_in]], constant Frame&f [[buffer(0)]], texture2d<float> C [[texture(0)]], texture2d<float> M [[texture(1)]], texture2d<float> Bl [[texture(2)]], texture2d<float> Bl3 [[texture(3)]], constant float4&eye [[buffer(1)]]) {
-    if(f.art.x>0) return float4(saturate(C.sample(smpC,v.uv).rgb),1);
+    if(f.art.x==1) return float4(saturate(C.sample(smpC,v.uv).rgb),1);
     float2 uv=v.uv, sz=f.res.xy, ir=f.inres.xy-1; auto Mv=[&](float2 q){ return M.read(uint2(saturate(q)*ir)).xy; }; float nz=ign(v.pos.xy,f.jitter.z); float2 vel=Mv(uv)*.16f; float len=length(vel*sz), cap=sz.y*.014f; if(len>cap) vel*=cap/len; len=min(len,cap);
     float3 c=C.sample(smpC,uv).rgb; float W=1, k1=sz.y/1080; if(len>.8f*k1){ int n=int(clamp(len/k1*.5f,6.f,16.f)); for(int i=0;i<n;i++){ float t=(i+.25f+.5f*nz)/n-.5f; float2 q=uv+vel*t; float w=saturate(length(Mv(q)*sz)*.16f/len*1.25f-.12f); c+=C.sample(smpC,q).rgb*w; W+=w; } } c/=W;
     { float2 px=1/sz; float3 A=squash(C.sample(smpC,uv+float2(0,-px.y)).rgb),B=squash(C.sample(smpC,uv+float2(0,px.y)).rgb),L=squash(C.sample(smpC,uv+float2(-px.x,0)).rgb),Q=squash(C.sample(smpC,uv+float2(px.x,0)).rgb),E=squash(c), mn=min(min(min(A,B),min(L,Q)),E), mx=max(max(max(A,B),max(L,Q)),E), amt=sqrt(saturate(min(mn,1-mx)/max(mx,1e-4f))); float g=-.19f*saturate(1.2f-len*.1f/k1)*amt.g; E=saturate((E+(A+B+L+Q)*g)/(1+4*g)); c=E/max(1-max3(E.r,E.g,E.b),1e-3f); }
