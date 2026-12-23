@@ -24,7 +24,7 @@ struct Renderer {
     void render(const View&v,id<MTLTexture> out,id<MTLCommandBuffer> cb); void readStamps(); void printStamps(); float4 light() const;      // PROFILE=1: how long each part of the frame takes
 private:
     std::string root; id<MTLLibrary> lib; long frame=0; const World*drawn=nullptr; bool hold=true;             // hold = first frame, there is no past to blend with
-    id<MTLRenderPipelineState> pTerrain,pRoad,pWater,pGrass,pMesh,pMeshL,pInst,pInstL,pSky,pWall,pNeon,pRain, pWire,pLight,pPost,pSprite,sMesh,sInst,sInstA; id<MTLComputePipelineState> cDown,cUp,cMeter,cGrass,cArgs,cEnv,cEnvF,cHill;
+    id<MTLRenderPipelineState> pTerrain,pRoad,pWater,pGrass,pMesh,pMeshL,pInst,pInstL,pSky,pWall,pNeon,pRain, pWire,pLight,pPost,pSprite,sMesh,sInst,sInstA; id<MTLComputePipelineState> cPlain,cDown,cUp,cMeter,cGrass,cArgs,cEnv,cEnvF,cHill;
     id<MTLDepthStencilState> ds; id<MTLTexture> g0,g1,g2,vel,em,depth,hdr,taa[2],shadow,bloom[6],bloomU[6],white; id<MTLFXTemporalScaler> fx;
     id<MTLTexture> noise,waves,canopy,black,airT; id<MTLComputePipelineState> cAir; id<MTLRenderPipelineState> pFlora,pImp,sFlora,sImp,pBake; id<MTLComputePipelineState> cFlora,cFloraArgs; id<MTLBuffer> floraI,floraC,floraA; id<MTLBuffer> ringIB,discIB,blades,bargs; std::vector<int> ringAt,discAt;
     id<MTLBuffer> instB[3],boneB[3],sprB[3],meterB; Frame prev; std::vector<float4x4> prevRoot,prevStand,prevSuit,prevTool,prevCar; std::vector<float> prevWheel,prevCarW; std::vector<float3> chain; Mesh bat,link,baton,copKit,stand;
