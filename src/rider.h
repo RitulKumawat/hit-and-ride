@@ -6,6 +6,7 @@
 #include "math.h"
 #include "race.h"
 struct RiderPose { float lean=0, steer=0, tuck=0, brake=0, t=0, speed=0, foot=0; int act=0, side=1, tool=0; float actT=0, hurt=0; };      // act 1 = punch or swing, 2 = kick; side 1 = right; hurt = pushed to the right (+) or left (-); foot = left foot on the ground
+inline float tuckOf(const Body&b){ return sstep(18,52,b.speed)*(.4f+.6f*b.throttle); }          // how low he lies on the tank
 struct Held { float3 at=v3(0,0,0), dir=v3(0,1,0); };                                  // what he holds: where, and which way it points
 struct Rider {
     Skin s; int hips,sp0,sp1,sp2,neck,head,arm[2],fore[2],hand[2],mid[2],leg[2],shin[2],foot[2],toe[2]; std::vector<int> finger;   // finger joint number 1..3, 0 = not a finger
@@ -38,15 +39,19 @@ struct Rider {
         if(held){ const float ts[5]={0,.13f,.24f,.34f,.62f}; const float3 rest=p.tool==2?v3(xs*.16f,-.97f,-.14f):v3(xs*.42f,.86f,-.30f), d[5]={rest,v3(xs*.10f,.45f,-.88f),v3(xs*.93f,.10f,.36f),v3(xs*.35f,-.62f,.70f),rest}; H.dir=normalize(swing?path(ts,d,5,p.actT):rest); *held=H; }
     }
     // a body given only as fifteen joints (rider space, centimetres): used while he falls, runs and climbs back on
-    void fromPoints(const float3*J,float4x4*out)const{
+    void fromPoints(const float3*J,float4x4*out,const float3*sole=nullptr)const{          // sole = where the two feet point
         size_t n=s.name.size(); std::vector<Q> R(n,simd_quaternion(0.f,v3(1,0,0))); std::vector<float3> P=s.bind; auto&b=s.bind; const float3 up=normalize(J[1]-J[0]), hl=normalize(J[9]-J[10]), sl=normalize(J[3]-J[4]), Y=v3(0,1,0), X=v3(1,0,0);
         Q hipR=frame(Y,X,up,hl), chest=frame(Y,X,up,sl), headR=frame(Y,X,normalize(normalize(J[2]-J[1])+up*.35f),sl);
         for(size_t j=0;j<n;j++){ int q=s.parent[j]; if(q>=0){ R[j]=R[q]; P[j]=P[q]+simd_act(R[q],b[j]-b[q]); } const int k=int(j); if(k==hips){ P[j]=J[0]; R[j]=hipR; } if(k==sp0) R[j]=simd_slerp(hipR,chest,.33f); if(k==sp1) R[j]=simd_slerp(hipR,chest,.66f); if(k==sp2) R[j]=chest; if(k==neck) R[j]=simd_slerp(chest,headR,.5f); if(k==head) R[j]=headR;
             for(int i=0;i<2;i++){ float sg=i?1:-1; float3 S=J[3+i],E=J[5+i],W=J[7+i],H=J[9+i],K=J[11+i],A=J[13+i];
                 if(k==arm[i]||k==fore[i]){ float3 m=cross(E-S,W-E)*sg; if(length(m)<40) m=simd_act(chest,v3(0,0,1))*20.f+m; R[j]=k==arm[i]?frame(b[fore[i]]-b[arm[i]],Y,E-S,m):frame(b[hand[i]]-b[fore[i]],Y,W-E,m); }
-                if(k==leg[i]||k==shin[i]){ float3 m=cross(K-H,A-K); if(dot(m,hl)<0) m=-m; m=normalize(m+hl*60.f); R[j]=k==leg[i]?frame(b[shin[i]]-b[leg[i]],X,K-H,m):frame(b[foot[i]]-b[shin[i]],X,A-K,m); } }
+                if(k==leg[i]||k==shin[i]){ float3 m=cross(K-H,A-K); if(dot(m,hl)<0) m=-m; m=normalize(m+hl*60.f); R[j]=k==leg[i]?frame(b[shin[i]]-b[leg[i]],X,K-H,m):frame(b[foot[i]]-b[shin[i]],X,A-K,m); }
+                if(sole&&(k==foot[i]||k==toe[i])){ const float3 d=normalize(sole[i]); float3 u=K-A; u=normalize(u-d*dot(u,d)); if(k==foot[i]) R[j]=frame(b[toe[i]]-b[foot[i]],Y,d*.908f-u*.418f,u*.908f+d*.418f); else { float3 e=d; if(d.y<0&&d.y>-.93f) e=normalize(d*.30f+normalize(v3(d.x,0,d.z))*.70f); u=normalize(u-e*dot(u,e)); R[j]=frame(v3(0,0,1),Y,e,u); } } }
             if(finger[j]&&finger[j]<4){ bool L=s.name[j].find("Left")!=std::string::npos; R[j]=simd_mul(R[j],ax(.40f,0,0,L?-1:1)); } }
         for(size_t j=0;j<n;j++){ float4x4 M=simd_matrix4x4(R[j]); M.columns[3]=make_float4(P[j]-simd_act(R[j],b[j]),1); out[j]=M; }
     }
     static float3 ikBend(float3 S,float3 T,float a,float c,float3 pole){ float3 d=T-S; float L=length(d), m=(a+c)*.999f; if(L>m){ d*=m/L; L=m; } float3 u=d/L; float k=(a*a+L*L-c*c)/(2*L), h=sqrtf(std::max(0.f,a*a-k*k)); float3 p=normalize(pole-u*dot(pole,u)); return S+u*k+p*h; }
 };
+// where his eyes are, in metres and in the bike's own space: they move with him when he ducks, leans and brakes. Without it a camera at a fixed place ends up inside his chest
+inline const Rider*RIG=nullptr;          // the one skeleton, once it has been loaded
+inline float3 eyesOf(const Body&b){ const Seat&seat=bikeList()[b.bike].seat; if(!RIG) return v3(0,1.40f,.16f); static thread_local std::vector<float4x4> M; M.resize(RIG->s.name.size()); RiderPose p; p.lean=b.lean; p.steer=b.steer; p.tuck=tuckOf(b); p.brake=b.brake; RIG->solve(p,seat,M.data()); const float3 h=RIG->s.bind[RIG->head]; float4 e=simd_mul(M[RIG->head],simd_make_float4(h.x,h.y+10.5f,h.z+6.f,1)); return v3(-e.x,e.y,e.z)*.01f; }

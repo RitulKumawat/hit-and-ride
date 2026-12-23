@@ -24,7 +24,7 @@ vertex UO ui_vs(uint id [[vertex_id]], const device UIV*V [[buffer(0)]], constan
 fragment float4 ui_fs(UO v [[stage_in]], texture2d<float> Font [[texture(0)]], texture2d_array<float> Pic [[texture(1)]], texture2d<float> Art [[texture(2)]]) {
     float4 c=v.col; float a=c.a; if(v.kind.x>2.5f){ float4 t=Art.sample(smpC,v.uv,bias(-.6f)); return float4((c.rgb*t.r*(1-t.g)+v.box.rgb*t.g)*t.b*a,max(t.r,t.g)*a); }          // the painted name
     if(v.kind.x>.5f&&v.kind.x<1.5f) a*=Font.sample(smpC,v.uv,level(0)).r;
-    else { float2 b=v.box.xy, p=v.kind.x>1.5f?(v.q-.5f)*2*b:v.q; if(v.kind.x>1.5f){ float4 t=Pic.sample(smpC,float2(v.kind.z+v.uv.x*(v.kind.w-v.kind.z),v.box.w>0?.5f+(v.uv.y-.5f)*v.box.w:v.uv.y),uint(v.kind.y)); c.rgb*=t.rgb*(1-.88f*smoothstep(.52f,.90f,v.uv.y)); }          // darker at the bottom, where the name stands
+    else { float2 b=v.box.xy, p=v.kind.x>1.5f?(v.q-.5f)*2*b:v.q; if(v.kind.x>1.5f){ float4 t=Pic.sample(smpC,float2(v.kind.z+v.uv.x*(v.kind.w-v.kind.z),v.box.w>0?.5f+(v.uv.y-.5f)*v.box.w:v.uv.y),uint(v.kind.y)); if(v.kind.y>7.5f){ c.rgb*=t.rgb; a*=t.a; } else c.rgb*=t.rgb*(1-.88f*smoothstep(.52f,.90f,v.uv.y)); }          // darker at the bottom, where the name stands
         float2 d=fabs(p)-b+v.box.z; float s=length(max(d,0.f))+min(max(d.x,d.y),0.f)-v.box.z, w=max(fwidth(s),1e-4f); if(v.box.w>0&&v.kind.x<.5f&&v.kind.y>0) a*=saturate(.5f-s/w)*saturate(.5f+(s+v.kind.y)/w); else a*=v.box.w>0&&v.kind.x<.5f?smoothstep(0.f,-v.box.w,s):saturate(.5f-s/w); }
     return float4(c.rgb*a,a);                    // colours arrive linear; blending happens in the sRGB target
 }

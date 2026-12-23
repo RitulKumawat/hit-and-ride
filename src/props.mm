@@ -1,5 +1,7 @@
+#ifdef __APPLE__
 #import <CoreText/CoreText.h>
 #import <CoreGraphics/CoreGraphics.h>
+#endif
 #include "name.h"
 #include "props.h"
 #include "models.h"
@@ -16,6 +18,7 @@ void board(Geo&o,float3 c,float w,float h,float3 right,float3 up,R4 r,u8x4 mr){ 
 static const char*ADS[8][2]={{"RATTLE TYRES","GRIP LIKE A GRUDGE"},{"GRIT & SONS GARAGE","WE FIX WHAT YOU BENT"},{"HOLLER MOTOR OIL","KEEP IT LOUD"},{"NO BRAKES DINER","OPEN ALL NIGHT"},{"SEVENTH GEAR COFFEE","STRONGER THAN YOU"},{"LOUD PIPE CLUB","NEIGHBOURS HATE US"},{"LOW SIDE LEATHERS","SLIDE IN STYLE"},{GAME_NAME,"TWO LAPS. NO RULES."}};
 static R4 adRect(int i){ return {(i%2)*.5f,(256+(i/2)*256)/2048.f,(i%2)*.5f+.5f,(256+(i/2)*256+256)/2048.f}; }
 static const R4 BANNER={0,0,1,.125f}, CHEV_R={0,1280/2048.f,.125f,1536/2048.f}, CHEV_L={.125f,1280/2048.f,0,1536/2048.f}, BEND_R={.125f,1280/2048.f,.25f,1536/2048.f}, BEND_L={.25f,1280/2048.f,.125f,1536/2048.f};
+#ifdef __APPLE__
 static id<MTLTexture> paintSigns(id<MTLDevice> d,id<MTLCommandQueue> q,const std::string&root){
     const int S=2048; std::vector<uint8_t> px(S*S*4,0); CGColorSpaceRef cs=CGColorSpaceCreateWithName(kCGColorSpaceSRGB); CGContextRef c=CGBitmapContextCreate(px.data(),S,S,8,S*4,cs,kCGImageAlphaPremultipliedLast); CGContextTranslateCTM(c,0,S); CGContextScaleCTM(c,1,-1);
     auto fill=[&](uint32_t h,CGRect r){ CGContextSetRGBFillColor(c,(h>>16&255)/255.,(h>>8&255)/255.,(h&255)/255.,1); CGContextFillRect(c,r); };
@@ -28,6 +31,9 @@ static id<MTLTexture> paintSigns(id<MTLDevice> d,id<MTLCommandQueue> q,const std
     { float x=256,y=1280; CGContextSetRGBFillColor(c,.95,.77,0,1); CGContextBeginPath(c); CGPoint p[4]={{x+128,y+4},{x+252,y+128},{x+128,y+252},{x+4,y+128}}; CGContextAddLines(c,p,4); CGContextClosePath(c); CGContextFillPath(c); CGContextSetRGBStrokeColor(c,.05,.05,.05,1); CGContextSetLineWidth(c,8); CGPoint e[5]={{x+128,y+22},{x+234,y+128},{x+128,y+234},{x+22,y+128},{x+128,y+22}}; CGContextAddLines(c,e,5); CGContextStrokePath(c); CGContextSetLineWidth(c,20); CGContextMoveToPoint(c,x+104,y+190); CGContextAddLineToPoint(c,x+104,y+138); CGContextAddCurveToPoint(c,x+104,y+104,x+146,y+118,x+146,y+88); CGContextStrokePath(c); CGContextSetRGBFillColor(c,.05,.05,.05,1); CGPoint a[3]={{x+146,y+52},{x+176,y+96},{x+116,y+96}}; CGContextAddLines(c,a,3); CGContextFillPath(c); }
     MTLTextureDescriptor*t=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm_sRGB width:S height:S mipmapped:YES]; id<MTLTexture> x=[d newTextureWithDescriptor:t]; [x replaceRegion:MTLRegionMake2D(0,0,S,S) mipmapLevel:0 withBytes:px.data() bytesPerRow:S*4]; id<MTLCommandBuffer> cb=[q commandBuffer]; id<MTLBlitCommandEncoder> b=[cb blitCommandEncoder]; [b generateMipmapsForTexture:x]; [b endEncoding]; [cb commit]; CGContextRelease(c); CGColorSpaceRelease(cs); CFRelease(ds); return x;
 }
+#else
+#include "../win/paint_signs.h"
+#endif
 
 // ---------------------------------------------------------------- 100 m of roadside
 static void roadside(const Track&T,int c,Geo&g,Geo&sg,Geo&wg){

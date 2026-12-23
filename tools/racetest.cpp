@@ -1,5 +1,5 @@
 // whole races without pictures: eight riders, cars, police. Prints who fell, why, how long it took, and anything impossible.
-// clang++ -std=c++20 -O2 -iquote src tools/racetest.cpp src/race.cpp src/crash.cpp src/rivals.cpp src/riders.cpp src/track.cpp -o racetest; ./racetest <track> <seed> <player: 0 line rider, 1 never steers, 2 fighter, 3 random keys, 4 a good human at the keyboard, 5 an average one, 6 a wild one> <minutes>;  BIKE=2 = on another bike, SHORT=1 = one line, TALK=1 = everything that happens
+// clang++ -std=c++20 -O2 -iquote src tools/racetest.cpp src/race.cpp src/crash.cpp src/rivals.cpp src/items.cpp src/riders.cpp src/track.cpp -o racetest; ./racetest <track> <seed> <player: 0 line rider, 1 never steers, 2 fighter, 3 random keys, 4 a good human at the keyboard, 5 an average one, 6 a wild one> <minutes>;  BIKE=2 = on another bike, SHORT=1 = one line, TALK=1 = everything that happens
 #include "person.h"
 #include <cstdlib>
 #include <chrono>

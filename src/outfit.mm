@@ -1,7 +1,9 @@
 // What a rider wears over the leather suit: boots, gloves with cuffs, plates on shoulders, elbows and knees, a hump on the back,
 // a name and a number. Built from rings of points round the model's own bones (rest position, arms out sideways, centimetres).
 #include "models.h"
+#ifdef __APPLE__
 #import <CoreText/CoreText.h>
+#endif
 enum { BOOT=20, CUFF=21, PLATE=22, HUMP=23, TINTED=24 };                 // tells the shader what it is painting (Vtx.mr.w)
 struct Ring { float3 c, u, v; float down, sq; int j0, j1; float w; };      // centre, half axes, how far it reaches against v (times), squareness (1 round, .3 box), two joints and the share of the second
 static float pw(float x,float k){ return copysignf(powf(fabsf(x),k),x); }
@@ -40,6 +42,7 @@ void outfit(Geo&g,const Rider&r){
     { static const float Y[11][4]={{113,-7.7f,4.4f,-.6f},{117,-9.2f,5.8f,1.0f},{122,-11.1f,6.9f,2.5f},{128,-13.0f,7.7f,3.8f},{134,-13.8f,8.2f,4.6f},{140,-13.4f,8.4f,4.9f},{145,-12.0f,8.1f,4.7f},{149,-10.2f,7.3f,3.8f},{152,-8.8f,6.0f,2.2f},{153.6f,-8.0f,4.4f,.5f},{154,-7.8f,2.4f,-.8f}}; std::vector<Ring> R; for(auto&q:Y) R.push_back({v3(0,q[0],q[1]+3),v3(q[2],0,0),v3(0,0,-(3+q[3])),.6f,.72f,r.sp1,r.sp2,sstep(113,128,q[0])}); tube(g,R,30,HUMP); }
     append(g,L); append(g,M); }
 // one row for every rider: the name for the lower back, the number for the hump
+#ifdef __APPLE__          // on Windows: win/paint.cpp
 id<MTLTexture> lettering(id<MTLDevice> dev,id<MTLCommandQueue> q,const std::string&root,const std::vector<std::pair<std::string,std::string>>&row){
     const int W=640,RH=128,Hh=RH*int(row.size()); std::vector<uint8_t> px(W*Hh,0); CGColorSpaceRef cs=CGColorSpaceCreateDeviceGray(); CGContextRef c=CGBitmapContextCreate(px.data(),W,Hh,8,W,cs,kCGImageAlphaNone); CGContextSetShouldSmoothFonts(c,false);
     NSData*fd=[NSData dataWithContentsOfFile:[NSString stringWithFormat:@"%s/assets/fonts/BarlowCondensed-BlackItalic.ttf",root.c_str()]]; CTFontDescriptorRef ds=CTFontManagerCreateFontDescriptorFromData((__bridge CFDataRef)fd); CGFloat one[2]={1,1}; CGColorRef white=CGColorCreate(cs,one);
@@ -47,3 +50,4 @@ id<MTLTexture> lettering(id<MTLDevice> dev,id<MTLCommandQueue> q,const std::stri
         CGRect b=CTLineGetBoundsWithOptions(l,kCTLineBoundsUseGlyphPathBounds); float room=x1-x0-8, sy=(RH-14)/b.size.height, sx=std::min(sy,float(room/b.size.width)), y=Hh-RH*(r+1)+7; CGContextSaveGState(c); CGContextTranslateCTM(c,(x0+x1)/2-b.size.width*sx/2,y); CGContextScaleCTM(c,sx,sy); CGContextSetTextPosition(c,-b.origin.x,-b.origin.y); CTLineDraw(l,c); CGContextRestoreGState(c); CFRelease(l); CFRelease(f); };
     for(int r=0;r<int(row.size());r++){ text(row[r].first,0,480,r); text(row[r].second,512,640,r); } CGColorRelease(white); CGContextRelease(c); CGColorSpaceRelease(cs);
     MTLTextureDescriptor*d=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR8Unorm width:W height:Hh mipmapped:YES]; id<MTLTexture> t=[dev newTextureWithDescriptor:d]; [t replaceRegion:MTLRegionMake2D(0,0,W,Hh) mipmapLevel:0 withBytes:px.data() bytesPerRow:W]; id<MTLCommandBuffer> cb=[q commandBuffer]; id<MTLBlitCommandEncoder> e=[cb blitCommandEncoder]; [e generateMipmapsForTexture:t]; [e endEncoding]; [cb commit]; return t; }
+#endif

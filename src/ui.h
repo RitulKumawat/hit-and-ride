@@ -21,7 +21,7 @@ struct UI {
     float width(const std::string&s,float size,Font f=BOLD,float track=0);
     void icon(Icon i,float x,float y,float s,float4 c);                                        // x, y = its centre
     void makeLogo(const std::string&a,const std::string&b); float logo(float x,float y,float w,float4 a,float4 b);      // the name of the game, second word painted with a dry brush; returns its height
-    void setPic(int slice,const std::string&file);
+    void setPic(int slice,const std::string&file);          // slices 0..7: pictures of roads, dark at the bottom where their name stands; 8..11: as they are, with holes
     struct Seen { float x0,y0,x1,y1; std::string s; }; std::vector<Seen> seen; bool watch=false;          // tests: where every piece of text was written
     void encode(id<MTLRenderCommandEncoder> e,int ring);
     id<MTLRenderPipelineState> pipe; id<MTLTexture> atlas, pics, art; id<MTLDevice> dev;
