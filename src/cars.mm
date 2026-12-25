@@ -6,7 +6,7 @@
 #include <mutex>
 #include <tuple>
 struct CarFile { const char*id,*file,*node; float len; int turn; };      // node = which car of a file with many; turn = 1: the front is not where it seems to be
-static const CarFile FILES[]={ {"saloon","saloon","",4.55f,0},{"hatch","hatch","",4.05f,0},{"sport","sport","",4.35f,1},{"suv","suv","",4.35f,0},{"coupe","coupe","",4.40f,0},{"fastback","fastback","",4.50f,0},{"rally","rally","",3.95f,0},{"mini","mini","",3.10f,0},{"muscle","muscle","",4.95f,0},{"limo","limo","",5.25f,0},
+static const CarFile FILES[]={ {"saloon","saloon","",4.55f,0},{"hatch","hatch","",4.05f,0},{"sport","sport","",4.35f,1},{"suv","suv","",4.35f,0},{"coupe","coupe","",4.40f,0},{"fastback","fastback","",4.50f,1},{"rally","rally","",3.95f,0},{"mini","mini","",3.10f,0},{"muscle","muscle","",4.95f,0},{"limo","limo","",5.25f,0},
     {"offroad","offroad","",4.10f,0},{"ute","ute","",4.80f,0},{"lifted","lifted","",4.85f,1},{"van","van","",5.10f,0},{"ambulance","ambulance","",5.50f,0},{"lorry","lorry","",6.70f,0},{"armored","armored","",6.60f,0},{"icecream","icecream","",5.80f,0},{"motorhome","motorhome","",7.60f,1},{"townbus","townbus","",10.2f,1},
     {"taxi","taxi","",5.05f,0},{"schoolbus","civil","school_bus",9.30f,0} };
 static bool has(const std::string&s,std::initializer_list<const char*> w){ for(auto*x:w) if(s.find(x)!=std::string::npos) return true; return false; }

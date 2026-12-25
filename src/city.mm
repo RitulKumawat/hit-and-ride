@@ -31,6 +31,8 @@ id<MTLTexture> paintNeon(id<MTLDevice> d,id<MTLCommandQueue> q,const std::string
     { float y=1792; fill(0x060403,CGRectMake(0,y,256,256)); CGContextSetRGBFillColor(c,1,.60,.03,1); for(int j=0;j<13;j++)for(int i=0;i<13;i++){ int a=i-(6-abs(j-6)); if(a>=2&&a<=5) CGContextFillEllipseInRect(c,CGRectMake(12+i*18,y+11+j*18,14,14)); } }        // an arrow of lamps
     MTLTextureDescriptor*t=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm_sRGB width:S height:S mipmapped:YES]; id<MTLTexture> x=[d newTextureWithDescriptor:t]; [x replaceRegion:MTLRegionMake2D(0,0,S,S) mipmapLevel:0 withBytes:px.data() bytesPerRow:S*4]; id<MTLCommandBuffer> cb=[q commandBuffer]; id<MTLBlitCommandEncoder> b=[cb blitCommandEncoder]; [b generateMipmapsForTexture:x]; [b endEncoding]; [cb commit]; CGContextRelease(c); CGColorSpaceRelease(cs); for(auto f:F) CFRelease(f); return x;
 }
+#elif defined(__linux__)
+#include "../linux/paint_neon.h"
 #else
 #include "../win/paint_neon.h"
 #endif

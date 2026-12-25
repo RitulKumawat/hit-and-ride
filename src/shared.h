@@ -1,4 +1,4 @@
-// Included by the C++ game, the Metal shaders and, on Windows, the HLSL shaders.
+// Included by the C++ game, the Metal shaders and, on Windows, the HLSL shaders and, on Linux, the GLSL shaders.
 #ifndef SHARED_H
 #define SHARED_H
 #ifdef __METAL_VERSION__
@@ -12,6 +12,13 @@ typedef packed_float3 pf3; typedef packed_float2 pf2; typedef uchar4 u8x4;
 #define int32_t int
 #define fabs abs
 typedef float3 pf3; typedef float2 pf2; typedef uint u8x4;          // u8x4: four bytes in one number, taken apart in the shader
+#elif defined(GAME_GLSL)          // on Linux: linux/shaders/a_common.glsl has already given GLSL's types these names
+#define FN
+#define uint32_t uint
+#define int32_t int
+#define pf3 float3
+#define pf2 float2
+#define u8x4 uint
 #else
 #include <simd/simd.h>
 #include <cmath>
@@ -34,7 +41,7 @@ FN float vnoise(float x,float y){
 FN float fbm(float x,float y,int oct){ float s=0,a=.5f; for(int i=0;i<oct;i++){ s+=a*(vnoise(x,y)-.5f); float t=x*1.6f-y*1.2f; y=x*1.2f+y*1.6f+7.3f; x=t+3.1f; a*=.5f; } return s; }
 FN float ridge(float x,float y,int oct){ float s=0,a=.5f,w=1; for(int i=0;i<oct;i++){ float n=1-fabs(vnoise(x,y)*2-1); n*=n; s+=a*n*w; w=n; float t=x*1.6f-y*1.2f; y=x*1.2f+y*1.6f+7.3f; x=t+3.1f; a*=.5f; } return s; }
 
-#ifdef HLSL
+#if defined(HLSL)||defined(GAME_GLSL)
 #define COAST 0
 #define DESERT 1
 #define ALPINE 2

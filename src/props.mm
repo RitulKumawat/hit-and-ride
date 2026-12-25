@@ -31,6 +31,8 @@ static id<MTLTexture> paintSigns(id<MTLDevice> d,id<MTLCommandQueue> q,const std
     { float x=256,y=1280; CGContextSetRGBFillColor(c,.95,.77,0,1); CGContextBeginPath(c); CGPoint p[4]={{x+128,y+4},{x+252,y+128},{x+128,y+252},{x+4,y+128}}; CGContextAddLines(c,p,4); CGContextClosePath(c); CGContextFillPath(c); CGContextSetRGBStrokeColor(c,.05,.05,.05,1); CGContextSetLineWidth(c,8); CGPoint e[5]={{x+128,y+22},{x+234,y+128},{x+128,y+234},{x+22,y+128},{x+128,y+22}}; CGContextAddLines(c,e,5); CGContextStrokePath(c); CGContextSetLineWidth(c,20); CGContextMoveToPoint(c,x+104,y+190); CGContextAddLineToPoint(c,x+104,y+138); CGContextAddCurveToPoint(c,x+104,y+104,x+146,y+118,x+146,y+88); CGContextStrokePath(c); CGContextSetRGBFillColor(c,.05,.05,.05,1); CGPoint a[3]={{x+146,y+52},{x+176,y+96},{x+116,y+96}}; CGContextAddLines(c,a,3); CGContextFillPath(c); }
     MTLTextureDescriptor*t=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm_sRGB width:S height:S mipmapped:YES]; id<MTLTexture> x=[d newTextureWithDescriptor:t]; [x replaceRegion:MTLRegionMake2D(0,0,S,S) mipmapLevel:0 withBytes:px.data() bytesPerRow:S*4]; id<MTLCommandBuffer> cb=[q commandBuffer]; id<MTLBlitCommandEncoder> b=[cb blitCommandEncoder]; [b generateMipmapsForTexture:x]; [b endEncoding]; [cb commit]; CGContextRelease(c); CGColorSpaceRelease(cs); CFRelease(ds); return x;
 }
+#elif defined(__linux__)
+#include "../linux/paint_signs.h"
 #else
 #include "../win/paint_signs.h"
 #endif
