@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/logo.png" width="640" alt="HIT & RIDE"></p>
 
-A motorbike racing game where you are allowed to hit the other riders. It is written in C++ and Metal (Direct3D on Windows), without a game engine, and it was inspired by the Road Rash I played as a child.
+A motorbike racing game where you are allowed to hit the other riders. It is written in C++ and Metal (Direct3D on Windows, Vulkan on Linux), without a game engine, and it was inspired by the Road Rash I played as a child.
 
 ![A fight next to a school bus on the coast road](docs/fight.jpg)
 
@@ -23,7 +23,7 @@ Both files are on the page [Releases](https://github.com/RitulKumawat/hit-and-ri
 
 **Mac with an Apple chip, macOS 15 or newer.** Open `HitAndRide.dmg` and drag the game into Applications. It is not registered with Apple, so the first start is refused: open System Settings > Privacy & Security, scroll down and click *Open Anyway*.
 
-Your records, stats and settings are kept apart from the game, in `Saved Games\Hit and Ride` on Windows and in `~/Library/Application Support/Hit and Ride` on a Mac. An update or removal leaves them alone.
+Your records, stats and settings are kept apart from the game, in `Saved Games\Hit and Ride` on Windows, in `~/Library/Application Support/Hit and Ride` on a Mac and in `~/.local/share/hit-and-ride` on Linux. An update or removal leaves them alone.
 
 ## Build it yourself
 
@@ -43,6 +43,34 @@ The first start takes a few minutes, because it downloads the free models and ph
 ### On Windows
 
 The Windows version, with everything it needs, is on the branch [`windows`](https://github.com/RitulKumawat/hit-and-ride/tree/windows).
+
+### On Linux
+
+You need a graphics chip with Vulkan 1.3, a processor with AVX2 (most since 2013; ARM is untested), about 3 GB of free disk space and these packages (their names on Fedora):
+
+```bash
+sudo dnf install clang cmake ninja-build glslc vulkan-loader-devel vulkan-headers SDL3-devel harfbuzz-devel libzstd-devel python3
+```
+
+Then, in the folder of the game:
+
+```bash
+linux/play.sh
+```
+
+This fetches the free models and photos (once, about 1 GB), builds the game with four compilers at a time (`JOBS=8` in front changes that) and starts it. To build without fetching or playing:
+
+```bash
+cmake -S linux -B build/linux -G Ninja && cmake --build build/linux -j 4
+```
+
+The program is `build/linux/hit-and-ride`. It is made for the processor it is built on; add `-DNATIVE=OFF` to the first command to give it to others. It has only been tested on a Radeon 8060S with Nobara, which is Fedora 44 underneath.
+
+The game draws one picture for every beat of the screen, and lowers the number of dots (down to half of the width and height) when the chip cannot keep up. `SHARP=1 linux/play.sh` switches that off: always every dot of the screen, at whatever speed that gives. The other words that can stand in front are at the top of `linux/main.cpp`; `VALIDATE=1` (package `vulkan-validation-layers`) lets Vulkan check the game while it runs.
+
+What is different from a Mac: Apple's MetalFX is replaced by the upscaler of the Windows version, and there is no app to install, only this folder.
+
+The program can check itself, without a window: `build/linux/hit-and-ride --contact 60 --track city` measures how far the tyres are from the road, and `--facing 60` whether everybody points where he goes.
 
 ### Make the .dmg
 
@@ -77,7 +105,7 @@ A controller works as soon as it is connected, by cable or Bluetooth, and the sc
 | Y | Triangle | Third person or first person |
 | View / Menu | Share or Create / Options | Back on the road / pause |
 
-**A DualSense feels the ride.** Its grips get the engine with its real firing order, so every bike feels different, and the road, loose ground, rain, passing cars, and every blow on the side it came from. R2 pulls like a throttle and kicks at a change of gear, L2 pushes back like a brake lever and pulses before the wheel locks. The light bar has the colour of your bike, and flashes red and blue when the police is near. This works by Bluetooth and by cable; vibration and triggers can be turned down or off in the settings. On a Mac the grips feel coarser, because macOS only takes how strong and how sharp a vibration is.
+**A DualSense feels the ride.** Its grips get the engine with its real firing order, so every bike feels different, and the road, loose ground, rain, passing cars, and every blow on the side it came from. R2 pulls like a throttle and kicks at a change of gear, L2 pushes back like a brake lever and pulses before the wheel locks. The light bar has the colour of your bike, and flashes red and blue when the police is near. This works by Bluetooth and by cable; vibration and triggers can be turned down or off in the settings. On a Mac the grips feel coarser, because macOS only takes how strong and how sharp a vibration is. On Linux the triggers and the grips need permission to talk to the controller directly: the package `steam-devices` gives it. Without it the controller still steers.
 
 **The menu.** Up on the home page leads to the bar at the top: race or free ride, stats, settings (name, number, camera, traffic, brake help, music, vibration, triggers, keeping rides) and quit.
 
@@ -91,7 +119,7 @@ I made it in one night, in about five hours, with Claude Opus 5.6. Claude wrote 
 
 ![Version 0 and the final version](docs/first-and-final.jpg)
 
-**Graphics.** The game first stores the shape and colour of everything in the picture, and then works out the light from that: sun, shadows, sky, wet reflections and mist. Trees far away are flat pictures that the game takes of its own trees while it loads. The rooms behind the city windows don't exist, a shader works them out for each pixel. MetalFX does the upscaling. On Windows, the game has its own shader for that.
+**Graphics.** The game first stores the shape and colour of everything in the picture, and then works out the light from that: sun, shadows, sky, wet reflections and mist. Trees far away are flat pictures that the game takes of its own trees while it loads. The rooms behind the city windows don't exist, a shader works them out for each pixel. MetalFX does the upscaling. On Windows and Linux, the game has its own shader for that.
 
 ![One frame: triangles, clay, paint, final light](docs/one-frame.jpg)
 
@@ -117,6 +145,7 @@ I made it in one night, in about five hours, with Claude Opus 5.6. Claude wrote 
 | `src/tv.mm` | The replay cameras |
 | `src/feel.h`, `src/pad.h`, `src/pad.mm` | What a DualSense lets the hands feel; controllers |
 | `fetch_assets.py` | Downloads the models, photos and typefaces |
+| `linux/` | The Linux version: Vulkan (`metal.h`, `metal.cpp`), the shaders in GLSL, window, sound, controllers |
 | `mac/` | The Mac app and its .dmg |
 | `tools/` | Small programs for testing, and for cutting the bikes into parts |
 

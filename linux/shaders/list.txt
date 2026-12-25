@@ -1,0 +1,3 @@
+vert full_vs terrain_vs road_vs water_vs grass_vs mesh_vs inst_vs wall_vs flora_vs imp_vs sprite_vs rain_vs wire_vs ui_vs mesh_sh inst_sh flora_sh imp_sh bake_vs
+frag terrain_fs road_fs water_fs grass_fs mesh_fs mesh_fs+leafy sky_fs wall_fs neon_fs flora_fs imp_fs light_fs sprite_fs rain_fs wire_fs post_fs ui_fs sh_fs imp_shf bake_fs
+comp air_walk flora_place flora_args bloom_down bloom_up meter grass_place grass_args env_base env_filter hill_shadow upscale

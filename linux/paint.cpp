@@ -1,0 +1,47 @@
+#include "paint.h"
+#include "../src/models.h"
+#include <map>
+#include <mutex>
+#include <hb.h>
+#include <hb-ot.h>
+
+// ================================================================ letters
+static std::mutex one;          // held by whoever talks to HarfBuzz
+static hb_font_t*face(const std::string&file){          // measured in the font's own units, which is what a new hb_font_t does
+    static std::map<std::string,hb_font_t*> all; auto&f=all[file]; if(f) return f; hb_blob_t*b=hb_blob_create_from_file_or_fail(file.c_str()); if(!b) die("no font "+file); hb_face_t*c=hb_face_create(b,0); hb_blob_destroy(b); if(!hb_face_get_glyph_count(c)) die("no font "+file); f=hb_font_create(c); hb_face_destroy(c); return f; }
+struct Pen { Path&p; float scale,step,x=0; Pt at{}; Pt to(float a,float b) const { return {x+a*scale,-b*scale}; } };          // receives an outline, turns its curves into short lines
+static hb_draw_funcs_t*pen(){ static hb_draw_funcs_t*const f=[]{ auto*d=hb_draw_funcs_create();
+    hb_draw_funcs_set_move_to_func(d,[](hb_draw_funcs_t*,void*v,hb_draw_state_t*,float x,float y,void*){ auto&k=*(Pen*)v; k.at=k.to(x,y); k.p.line.push_back({k.at}); },nullptr,nullptr);
+    hb_draw_funcs_set_line_to_func(d,[](hb_draw_funcs_t*,void*v,hb_draw_state_t*,float x,float y,void*){ auto&k=*(Pen*)v; k.at=k.to(x,y); k.p.line.back().push_back(k.at); },nullptr,nullptr);
+    hb_draw_funcs_set_cubic_to_func(d,[](hb_draw_funcs_t*,void*v,hb_draw_state_t*,float ax,float ay,float bx,float by,float cx,float cy,void*){          // the simpler curves of TrueType arrive as these, too
+        auto&k=*(Pen*)v; const Pt o=k.at,a=k.to(ax,ay),b=k.to(bx,by),c=k.to(cx,cy); const float len=hypotf(a.x-o.x,a.y-o.y)+hypotf(b.x-a.x,b.y-a.y)+hypotf(c.x-b.x,c.y-b.y); const int n=std::clamp(int(len/k.step)+2,3,48);
+        for(int j=1;j<=n;j++){ const float t=float(j)/n,u=1-t; k.p.line.back().push_back({u*u*u*o.x+3*u*u*t*a.x+3*u*t*t*b.x+t*t*t*c.x,u*u*u*o.y+3*u*u*t*a.y+3*u*t*t*b.y+t*t*t*c.y}); } k.at=c; },nullptr,nullptr);
+    hb_draw_funcs_make_immutable(d); return d; }(); return f; }
+Word setType(const std::string&file,const std::string&text,float size,float gap){
+    std::lock_guard<std::mutex> l(one); Word w; if(text.empty()) return w; auto*f=face(file); const float k=size/hb_face_get_upem(hb_font_get_face(f)); hb_buffer_t*b=hb_buffer_create(); hb_buffer_add_utf8(b,text.data(),int(text.size()),0,int(text.size())); hb_buffer_guess_segment_properties(b); hb_shape(f,b,nullptr,0);          // this is where the kerning comes in
+    unsigned n=0; const auto*g=hb_buffer_get_glyph_infos(b,&n); const auto*q=hb_buffer_get_glyph_positions(b,&n); Pen p{w.path,k,std::max(.35f,size*.012f)}; for(unsigned i=0;i<n;i++){ p.x=w.wide+q[i].x_offset*k; hb_font_draw_glyph(f,g[i].codepoint,pen(),&p); w.wide+=q[i].x_advance*k+(text[g[i].cluster]==' '?gap:0); } hb_buffer_destroy(b); return w; }
+Word oneLetter(const std::string&file,uint32_t ch,float size){ std::lock_guard<std::mutex> l(one); Word w; auto*f=face(file); hb_codepoint_t g=0; hb_font_get_nominal_glyph(f,ch,&g); const float k=size/hb_face_get_upem(hb_font_get_face(f)); w.wide=hb_font_get_glyph_h_advance(f,g)*k; Pen p{w.path,k,.3f}; hb_font_draw_glyph(f,g,pen(),&p); return w; }          // g stays 0 for a letter the font does not have: its empty box is drawn
+
+// ================================================================ shapes
+Path Path::moved(float sx,float sy,float dx,float dy) const { Path o=*this; for(auto&l:o.line) for(auto&p:l) p={p.x*sx+dx,p.y*sy+dy}; return o; }
+void Path::bounds(Pt&lo,Pt&hi) const { lo={1e9f,1e9f}; hi={-1e9f,-1e9f}; for(auto&l:line) for(auto&p:l){ lo.x=std::min(lo.x,p.x); lo.y=std::min(lo.y,p.y); hi.x=std::max(hi.x,p.x); hi.y=std::max(hi.y,p.y); } if(lo.x>hi.x) lo=hi={0,0}; }
+static Ink sheet(const Path&p,float more,Area in){ Pt lo,hi; p.bounds(lo,hi); Ink k; const int x0=std::max(in.x0,int(floorf(lo.x-more))),y0=std::max(in.y0,int(floorf(lo.y-more))),x1=std::min(in.x1,int(ceilf(hi.x+more))),y1=std::min(in.y1,int(ceilf(hi.y+more))); k.x=x0; k.y=y0; k.w=std::max(0,x1-x0); k.h=std::max(0,y1-y0); k.a.assign(size_t(k.w)*k.h,0); return k; }
+// Every row of dots is cut by several lines; along each line the covered part is worked out exactly. Inside = the outline winds round it (so overlapping parts of a letter stay full)
+Ink filled(const Path&p,Area in,int fine){
+    Ink k=sheet(p,1,in); if(k.a.empty()) return k; struct Edge{ float x0,y0,x1,y1; int way; }; std::vector<Edge> E; for(auto&l:p.line) for(size_t i=0,n=l.size();i<n;i++){ Pt a=l[i],b=l[(i+1)%n]; if(a.y==b.y) continue; if(a.y<b.y) E.push_back({a.x,a.y,b.x,b.y,1}); else E.push_back({b.x,b.y,a.x,a.y,-1}); } std::sort(E.begin(),E.end(),[](const Edge&a,const Edge&b){ return a.y0<b.y0; });
+    std::vector<std::pair<float,int>> cut; std::vector<Edge> live; size_t next=0; const float part=1.f/fine; for(int r=0;r<k.h;r++) for(int s=0;s<fine;s++){ const float y=k.y+r+(s+.5f)*part; while(next<E.size()&&E[next].y0<=y) live.push_back(E[next++]); live.erase(std::remove_if(live.begin(),live.end(),[&](const Edge&e){ return e.y1<=y; }),live.end()); cut.clear(); for(auto&e:live) cut.push_back({e.x0+(e.x1-e.x0)*(y-e.y0)/(e.y1-e.y0),e.way}); std::sort(cut.begin(),cut.end()); float*row=&k.a[size_t(r)*k.w]; int wind=0; for(size_t i=0;i<cut.size();i++){ const int was=wind; wind+=cut[i].second; if(was==0||i==0) continue; const float a=std::max(0.f,cut[i-1].first-k.x),b=std::min(float(k.w),cut[i].first-k.x); if(b<=a) continue; const int ia=int(a),ib=std::min(k.w-1,int(b)); if(ia==ib) row[ia]+=(b-a)*part; else { row[ia]+=(ia+1-a)*part; for(int x=ia+1;x<ib;x++) row[x]+=part; row[ib]+=(b-ib)*part; } } }
+    for(auto&a:k.a) a=std::min(a,1.f); return k; }
+Ink stroked(const Path&p,float width,bool closed,Area in){ const float h=width/2; Ink k=sheet(p,h+1,in); if(k.a.empty()) return k; for(auto&l:p.line) for(size_t i=0,n=l.size();i+(closed?0:1)<n;i++){ const Pt a=l[i],b=l[(i+1)%n]; const float dx=b.x-a.x,dy=b.y-a.y,ll=dx*dx+dy*dy; const int x0=std::max(0,int(std::min(a.x,b.x)-h-1)-k.x),x1=std::min(k.w-1,int(std::max(a.x,b.x)+h+1)-k.x),y0=std::max(0,int(std::min(a.y,b.y)-h-1)-k.y),y1=std::min(k.h-1,int(std::max(a.y,b.y)+h+1)-k.y);
+        for(int y=y0;y<=y1;y++) for(int x=x0;x<=x1;x++){ const float X=k.x+x+.5f-a.x,Y=k.y+y+.5f-a.y,t=ll>0?std::clamp((X*dx+Y*dy)/ll,0.f,1.f):0,d=hypotf(X-dx*t,Y-dy*t); float&o=k.a[size_t(y)*k.w+x]; o=std::max(o,std::clamp(h-d+.5f,0.f,1.f)*std::min(1.f,width)); } } return k; }
+Ink blurred(const Ink&i,float sigma,Area in){          // three plain means one after the other are nearly a bell curve
+    const int r=std::max(1,int(roundf(sigma*.94f))), m=r*3+1; Ink k; const int x0=std::max(in.x0-m,i.x-m),y0=std::max(in.y0-m,i.y-m),x1=std::min(in.x1+m,i.x+i.w+m),y1=std::min(in.y1+m,i.y+i.h+m); k.x=x0; k.y=y0; k.w=std::max(0,x1-x0); k.h=std::max(0,y1-y0); k.a.assign(size_t(k.w)*k.h,0); if(k.a.empty()||i.a.empty()) return k; for(int y=0;y<i.h;y++) for(int x=0;x<i.w;x++){ const int X=x+i.x-x0,Y=y+i.y-y0; if(X>=0&&Y>=0&&X<k.w&&Y<k.h) k.a[size_t(Y)*k.w+X]=i.a[size_t(y)*i.w+x]; }
+    std::vector<float> t(std::max(k.w,k.h)); auto mean=[&](float*p,int n,int st){ for(int q=0;q<3;q++){ for(int j=0;j<n;j++) t[j]=p[size_t(j)*st]; float s=0; for(int j=0;j<std::min(n,r);j++) s+=t[j]; for(int j=0;j<n;j++){ if(j+r<n) s+=t[j+r]; if(j-r-1>=0) s-=t[j-r-1]; p[size_t(j)*st]=s/(2*r+1); } } }; for(int y=0;y<k.h;y++) mean(&k.a[size_t(y)*k.w],k.w,1); for(int x=0;x<k.w;x++) mean(&k.a[x],k.h,k.w); return k; }
+void Canvas::put(const Ink&i,uint32_t h,float a){ const float c[3]={(h>>16&255)/255.f,(h>>8&255)/255.f,(h&255)/255.f}; for(int y=std::max(i.y,clip.y0);y<std::min(i.y+i.h,clip.y1);y++) for(int x=std::max(i.x,clip.x0);x<std::min(i.x+i.w,clip.x1);x++){ const float k=i.a[size_t(y-i.y)*i.w+(x-i.x)]*a; if(k<=0) continue; float*p=&px[(size_t(y)*W+x)*4]; for(int q=0;q<3;q++) p[q]=p[q]*(1-k)+c[q]*k; p[3]=p[3]*(1-k)+k; } }
+void Canvas::rect(uint32_t h,float x,float y,float w,float g,float a){ fill(Path{{x,y},{x+w,y},{x+w,y+g},{x,y+g}},h,a); }
+void Canvas::glowFrame(float x,float y,float w,float h,float width,float glow,uint32_t rgb){ const Area all={clip.x0-64,clip.y0-64,clip.x1+64,clip.y1+64}; Ink k=stroked(Path{{x,y},{x+w,y},{x+w,y+h},{x,y+h}},width,true,all); put(blurred(k,glow/2,clip),rgb); put(k,rgb); }
+std::vector<uint8_t> Canvas::bytes() const { std::vector<uint8_t> o(px.size()); for(size_t i=0;i<px.size();i++) o[i]=uint8_t(std::clamp(px[i],0.f,1.f)*255+.5f); return o; }
+
+// ================================================================ names and numbers on the suits: one row for every rider (outfit.mm)
+id<MTLTexture> lettering(id<MTLDevice> dev,id<MTLCommandQueue>,const std::string&root,const std::vector<std::pair<std::string,std::string>>&row){
+    const int W=640,RH=128,Hh=RH*int(row.size()); std::vector<uint8_t> px(size_t(W)*Hh,0); auto text=[&](const std::string&s,float x0,float x1,int r){ if(s.empty()) return; const Word w=setType(root+"/assets/fonts/BarlowCondensed-BlackItalic.ttf",s,150); Pt lo,hi; w.path.bounds(lo,hi); const float room=x1-x0-8, sy=(RH-14)/(hi.y-lo.y), sx=std::min(sy,room/(hi.x-lo.x)); const Ink k=filled(w.path.moved(sx,sy,(x0+x1)/2-(lo.x+hi.x)/2*sx,RH*r+7-lo.y*sy),{0,0,W,Hh}); for(int y=0;y<k.h;y++) for(int x=0;x<k.w;x++){ uint8_t&o=px[size_t(y+k.y)*W+x+k.x]; o=std::max(o,uint8_t(k.a[size_t(y)*k.w+x]*255+.5f)); } };
+    for(int r=0;r<int(row.size());r++){ text(row[r].first,0,480,r); text(row[r].second,512,640,r); } return dev->newTexture(MTLPixelFormatR8Unorm,W,Hh,px.data(),W,0); }

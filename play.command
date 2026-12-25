@@ -1,6 +1,7 @@
 #!/bin/bash
 # Double-click to play HIT & RIDE.
 cd "$(dirname "$0")" || exit 1
+[ "$(uname)" = Linux ] && exec linux/play.sh
 if [ ! -f assets/.complete ] || [ ! -f assets/models/cars/saloon.glb ]; then
   echo "Fetching the free models and photos (once, about 1 GB)..."
   [ -x .venv/bin/python ] || python3 -m venv .venv || exit 1
