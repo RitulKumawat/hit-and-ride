@@ -13,6 +13,10 @@
 #include "sound.h"
 #include "contact.h"
 #include <SDL3/SDL.h>
+#ifdef __ANDROID__
+#include <SDL3/SDL_main.h>
+#include "../android/android.h"
+#endif
 #include <SDL3/SDL_vulkan.h>
 #include <sstream>
 #include <time.h>
@@ -20,6 +24,13 @@
 #include "../third_party/stb_image.h"
 #include "../third_party/stb_image_write.h"
 static std::string root, home;
+#ifdef __ANDROID__
+static constexpr bool RGBA_WINDOW=true;
+static constexpr float SS_MIN=.40f, SS_MAX=.75f;          // parts of the window's width and height the world is drawn at
+#else
+static constexpr bool RGBA_WINDOW=false;
+static constexpr float SS_MIN=.50f, SS_MAX=1.f;
+#endif
 static id<MTLTexture> target(Renderer&R,int w,int h){ return R.dev->newTexture(MTLPixelFormatBGRA8Unorm_sRGB,w,h); }
 static const std::map<std::string,int> KEY={{"left",K_LEFT},{"right",K_RIGHT},{"up",K_UP},{"down",K_DOWN},{"enter",K_ENTER},{"esc",K_ESC},{"c",K_C},{"r",K_R},{"m",K_M},{"space",K_SPACE},{"x",K_X},{"v",K_V},{"n",K_N}};
 
@@ -30,7 +41,7 @@ struct Film { FILE*pipe=nullptr,*raw[2]={}; Sound*ear=nullptr; std::string file;
     void close(){ pclose(pipe); pipe=nullptr; std::string v=file+".video.mp4", a=file+".mix.raw", b=file+".fx.raw"; for(auto*r:raw) fclose(r); std::string r=" -f f32le -ar 48000 -ac 2 -i \""; std::string c="ffmpeg -v error -y -i \""+v+"\""+r+a+"\""+r+b+"\" -map 0:v -map 1:a -map 2:a -c:v copy -c:a aac -b:a 256k -metadata:s:a:0 title=\"All sound\" -metadata:s:a:1 title=\"Without music\" -disposition:a:1 0 -movflags +faststart \""+file+"\""; if(system(c.c_str())==0) for(auto&t:{v,a,b}) remove(t.c_str()); }
     void hear(){ static float s[4][800],m[1600]; if(ear) ear->render(s[0],s[1],s[2],s[3],800); else memset(s,0,sizeof s); for(int k=0;k<2;k++){ for(int i=0;i<800;i++){ m[i*2]=s[k*2][i]; m[i*2+1]=s[k*2+1][i]; } fwrite(m,4,1600,raw[k]); } }
     void take(Renderer&R,id<MTLCommandBuffer> cb,bool keep){ cb->commit(); cb->waitUntilCompleted(); gpu+=cb->gpuMs()/1000; n++; R.readStamps(); if(pipe||keep) tex->getBytes(px.data(),w*4); if(pipe){ fwrite(px.data(),1,px.size(),pipe); hear(); } }
-    void picture(const std::string&f){ for(size_t i=0;i<px.size();i+=4){ std::swap(px[i],px[i+2]); px[i+3]=255; } if(f.find(".jpg")!=std::string::npos) stbi_write_jpg(f.c_str(),w,h,4,px.data(),94); else stbi_write_png(f.c_str(),w,h,4,px.data(),w*4); } };
+    void picture(const std::string&f){ for(size_t i=0;i<px.size();i+=4){ if(!RGBA_WINDOW) std::swap(px[i],px[i+2]); px[i+3]=255; } if(f.find(".jpg")!=std::string::npos) stbi_write_jpg(f.c_str(),w,h,4,px.data(),94); else stbi_write_png(f.c_str(),w,h,4,px.data(),w*4); } };
 // --layout: lists every pair of texts that touch each other, and every text that leaves the page
 static void touching(UI&u,const std::string&where){ int bad=0; auto&L=u.seen; for(size_t i=0;i<L.size();i++){ auto&a=L[i]; if(a.x0<0||a.x1>u.W||a.y0<0||a.y1>u.H){ printf("OFF THE PAGE %s: %s\n",where.c_str(),a.s.c_str()); bad++; } for(size_t j=i+1;j<L.size();j++){ auto&b=L[j]; if(a.s==b.s) continue; float w=std::min(a.x1,b.x1)-std::max(a.x0,b.x0), h=std::min(a.y1,b.y1)-std::max(a.y0,b.y0); if(w>2&&h>2){ printf("TOUCHING %s: %s | %s\n",where.c_str(),a.s.c_str(),b.s.c_str()); bad++; } } } printf("%s page %.0f x %.0f: %d texts, %d problems\n",where.c_str(),u.W,u.H,int(L.size()),bad); }
 static int offline(int argc,char**argv){
@@ -85,11 +96,11 @@ static int offline(int argc,char**argv){
 struct App { SDL_Window*win=nullptr; Renderer R; Screen screen; std::unique_ptr<Game> G; Keys keys; RideWriter rec; Game::Page was=Game::LOADING; bool hidden=false, over=false, typing=false, arrow=true, stale=true; double last=0,fpsT=0; float gt=0,worst=0,owed=0,hz=60; int fpsN=0,slow=0,late=0; };
 static App*A=nullptr;
 static double seconds(){ return double(SDL_GetTicksNS())*1e-9; }
-static int macKey(SDL_Keycode k){ switch(k){ case SDLK_LEFT: return K_LEFT; case SDLK_RIGHT: return K_RIGHT; case SDLK_DOWN: return K_DOWN; case SDLK_UP: return K_UP; case SDLK_RETURN: case SDLK_KP_ENTER: return K_ENTER; case SDLK_ESCAPE: return K_ESC; case SDLK_SPACE: return K_SPACE; case SDLK_R: return K_R; case SDLK_C: return K_C; case SDLK_M: return K_M; case SDLK_X: return K_X; case SDLK_J: return K_J; case SDLK_K: return K_K; case SDLK_V: return K_V; case SDLK_N: return K_N; case SDLK_Z: return K_Z; case SDLK_W: return 13; case SDLK_A: return 0; case SDLK_S: return 1; case SDLK_D: return 2; default: return -1; } }          // the game knows the numbers of a Mac's keys
+static int macKey(SDL_Keycode k){ switch(k){ case SDLK_LEFT: return K_LEFT; case SDLK_RIGHT: return K_RIGHT; case SDLK_DOWN: return K_DOWN; case SDLK_UP: return K_UP; case SDLK_RETURN: case SDLK_KP_ENTER: return K_ENTER; case SDLK_ESCAPE: case SDLK_AC_BACK: return K_ESC; case SDLK_SPACE: return K_SPACE; case SDLK_R: return K_R; case SDLK_C: return K_C; case SDLK_M: return K_M; case SDLK_X: return K_X; case SDLK_J: return K_J; case SDLK_K: return K_K; case SDLK_V: return K_V; case SDLK_N: return K_N; case SDLK_Z: return K_Z; case SDLK_W: return 13; case SDLK_A: return 0; case SDLK_S: return 1; case SDLK_D: return 2; default: return -1; } }          // the game knows the numbers of a Mac's keys
 static float sharp(){ static const float s=getenv("SHARP")?std::clamp(float(atof(getenv("SHARP"))),.25f,1.f):0; return s; }
 static bool vsync(){ static const bool v=!getenv("VSYNC")||atoi(getenv("VSYNC")); return v; }
 static bool fit(){          // the window has another size, or has moved to another screen
-    int w=0,h=0; SDL_GetWindowSizeInPixels(A->win,&w,&h); if(w<64||h<64) return false; A->screen.size(w,h,vsync()); w=A->screen.w; h=A->screen.h; if(!w||!h) return false; if(w!=A->R.OW||h!=A->R.OH) A->R.resize(w,h,sharp()?sharp():.50f,sharp()?sharp():1.f); const SDL_DisplayMode*m=SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(A->win)); A->hz=m&&m->refresh_rate>20?m->refresh_rate:60; A->stale=false; return true; }
+    int w=0,h=0; SDL_GetWindowSizeInPixels(A->win,&w,&h); if(w<64||h<64) return false; A->screen.size(w,h,vsync()); w=A->screen.w; h=A->screen.h; if(!w||!h) return false; if(w!=A->R.OW||h!=A->R.OH) A->R.resize(w,h,sharp()?sharp():SS_MIN,sharp()?sharp():SS_MAX); const SDL_DisplayMode*m=SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(A->win)); A->hz=m&&m->refresh_rate>20?m->refresh_rate:60; A->stale=false; return true; }
 static void record(){ Game&G=*A->G; if(!G.race.roam&&G.setting("rides",G.keepRides)>.5f&&G.page==Game::RIDE&&A->was!=Game::RIDE&&A->was!=Game::PAUSED){ const std::string d=home+"/rides"; mkdir(d.c_str(),0755); char n[64]; const time_t t=time(nullptr); strftime(n,sizeof n,"/%Y%m%d-%H%M%S.bin",localtime(&t)); A->rec.open(d+n,G.race,G.paintNow(G.bike)); } if(!G.taping()) A->rec.close(); A->was=G.page; }
 
 // ---- KEYS: the window uses itself, through the same events a keyboard sends
@@ -107,12 +118,12 @@ static void frame(){
     A->gt+=dt; const bool here=(SDL_GetWindowFlags(A->win)&SDL_WINDOW_INPUT_FOCUS)||robot.on; padToKeys(G,A->keys,now,here); G.update(dt,A->keys); padToHands(G,dt,here); A->keys.pressed.clear(); A->keys.typed.clear(); A->keys.click=false; if(G.quit) A->over=true; record();
     if(G.typing!=A->typing){ A->typing=G.typing; if(A->typing) SDL_StartTextInput(A->win); else SDL_StopTextInput(A->win); } const bool arrow=G.page!=Game::RIDE; if(arrow!=A->arrow){ A->arrow=arrow; if(arrow) SDL_ShowCursor(); else SDL_HideCursor(); }          // no arrow over the road
     { id<MTLCommandBuffer> cb=R.q->commandBuffer(); G.draw(A->screen.back,cb); if(robot.shot.size()) A->screen.keep=&robot.px; if(!A->screen.show(cb)) A->stale=true; } const float ms=float(lastFrameMs()); if(ms>0&&ms<1000) R.gpuMs+=(ms-R.gpuMs)*.14f;
-    if(robot.shot.size()){ auto&p=robot.px; for(size_t i=0;i+3<p.size();i+=4){ std::swap(p[i],p[i+2]); p[i+3]=255; } stbi_write_png(robot.shot.c_str(),A->screen.w,A->screen.h,4,p.data(),A->screen.w*4); printf("%s: what the window shows\n",robot.shot.c_str()); fflush(stdout); robot.shot.clear(); A->last=seconds(); }
+    if(robot.shot.size()){ auto&p=robot.px; for(size_t i=0;i+3<p.size();i+=4){ if(!RGBA_WINDOW) std::swap(p[i],p[i+2]); p[i+3]=255; } stbi_write_png(robot.shot.c_str(),A->screen.w,A->screen.h,4,p.data(),A->screen.w*4); printf("%s: what the window shows\n",robot.shot.c_str()); fflush(stdout); robot.shot.clear(); A->last=seconds(); }
     if(robot.measuring){ robot.ms.push_back(float(real)*1000); robot.gpu.push_back(ms); robot.dots.push_back(float(R.W)/float(R.OW)); robot.load=std::max(robot.load,soundLoad()); }
     // keep the pictures coming in time by drawing slightly fewer dots when the scene is heavy
     // (the chip lowers its clock when it is not busy, so only a time close to the limit, or a missed picture, means "too heavy")
     const float limit=1000/A->hz, b=limit/16.67f; if(real*1000>limit*1.27f&&A->gt>2) A->late=std::min(A->late+1,6); if(++A->slow%5==0&&A->gt>1&&G.page!=Game::LOADING&&!sharp()){ if(R.gpuMs>14.2f*b||(A->late>=2&&R.gpuMs>11*b)){ R.ss=std::max(R.ssMin,R.ss*std::clamp(sqrtf(13.4f*b/std::max(R.gpuMs,13.5f*b)),.90f,.985f)); A->late=0; } else if(R.gpuMs<12.6f*b) R.ss=std::min(R.ssMax,R.ss+.006f); if(A->slow%60==0) A->late=0; }
-    A->fpsN++; if(now-A->fpsT>1){ if(getenv("LOG")){ fprintf(stderr,"%.0f fps, longest %.0f ms, graphics %.1f ms, drawn at %d x %d for %d x %d, %.0f km/h, sound %.0f %%\n",A->fpsN/(now-A->fpsT),A->worst,R.gpuMs,R.W,R.H,R.OW,R.OH,G.race.b.empty()?0.f:G.race.b[0].speed*3.6f,soundLoad()*100); fflush(stderr); } A->fpsT=now; A->fpsN=0; A->worst=0; }
+    A->fpsN++; if(now-A->fpsT>1){ if(getenv("LOG")){ fprintf(stderr,"%.0f fps, longest %.0f ms, graphics %.1f ms, drawn at %d x %d for %d x %d, %.0f km/h, sound %.0f %%\n",A->fpsN/(now-A->fpsT),A->worst,R.gpuMs,R.W,R.H,R.OW,R.OH,G.race.b.empty()?0.f:G.race.b[0].speed*3.6f,soundLoad()*100); if(getenv("PROFILE")) stampsPrint(); fflush(stderr); } A->fpsT=now; A->fpsN=0; A->worst=0; }
 }
 static void heard(const SDL_Event&e){
     Keys&k=A->keys; auto at=[&](float x,float y){ int w=0,h=0; SDL_GetWindowSize(A->win,&w,&h); if(h>0) k.mouse=simd_make_float2(x,y)*(1080.f/h); }; const bool typing=A->G&&A->G->typing; auto whole=[&]{ SDL_SetWindowFullscreen(A->win,!(SDL_GetWindowFlags(A->win)&SDL_WINDOW_FULLSCREEN)); };
@@ -125,6 +136,9 @@ static void heard(const SDL_Event&e){
         case SDL_EVENT_MOUSE_MOTION: at(e.motion.x,e.motion.y); break; case SDL_EVENT_MOUSE_BUTTON_DOWN: if(e.button.button==SDL_BUTTON_LEFT){ at(e.button.x,e.button.y); k.click=true; } break;
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: case SDL_EVENT_WINDOW_DISPLAY_CHANGED: case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED: A->stale=true; break;
         case SDL_EVENT_WINDOW_MINIMIZED: case SDL_EVENT_WINDOW_OCCLUDED: A->hidden=true; break; case SDL_EVENT_WINDOW_RESTORED: case SDL_EVENT_WINDOW_EXPOSED: case SDL_EVENT_WINDOW_SHOWN: A->hidden=false; break;
+#ifdef __ANDROID__          // the window's surface does not survive a visit to another app
+        case SDL_EVENT_DID_ENTER_FOREGROUND: A->screen.close(); A->screen.open(A->win); A->stale=true; A->hidden=false; k.down.clear(); if(A->G&&A->G->page==Game::RIDE) k.pressed.push_back(K_ESC); A->last=seconds(); break;
+#endif
         default: break; } }
 static int window(){
     static App app; A=&app; const std::string n=std::string(GAME_NAME_1)+" "+GAME_NAME_2; SDL_SetAppMetadata(n.c_str(),nullptr,"hit-and-ride"); if(!SDL_Init(SDL_INIT_VIDEO)){ fprintf(stderr,"no window: %s\n",SDL_GetError()); return 1; }
@@ -139,7 +153,12 @@ static int window(){
 static void folders(const std::string&d){ for(size_t i=1;i<=d.size();i++) if(i==d.size()||d[i]=='/') mkdir(d.substr(0,i).c_str(),0755); }
 static std::string playerFolder(){ std::string d; if(const char*e=getenv("SAVES")) d=e; else { const char*x=getenv("XDG_DATA_HOME"),*h=getenv("HOME"); if(x&&*x=='/') d=std::string(x)+"/hit-and-ride"; else if(h&&*h) d=std::string(h)+"/.local/share/hit-and-ride"; else return root; } folders(d); if(access(d.c_str(),W_OK)){ fprintf(stderr,"cannot write to %s, records are kept beside the game\n",d.c_str()); return root; } return d; }
 int main(int argc,char**argv){
+#ifdef __ANDROID__
+    root=androidStart(argc,argv); if(root.empty()) return 1; home=root+"/saves"; mkdir(home.c_str(),0755);
+#else
     char me[4096]; const ssize_t n=readlink("/proc/self/exe",me,sizeof me-1); root=n>0?std::string(me,size_t(n)):argv[0]; for(;;){ const size_t k=root.find_last_of('/'); if(k==std::string::npos){ root="."; break; } root.resize(k); if(!access((root+"/assets/cards/logo.png").c_str(),R_OK)) break; }          // the game lies in build/linux, its pictures some folders above
-    home=playerFolder(); if(access((root+"/assets/.complete").c_str(),R_OK)){ const char*t="The pictures and models of the game are missing. Start play.command once, it fetches them."; fprintf(stderr,"%s\n",t); if(argc<2) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION,"HIT & RIDE",t,nullptr); return 1; }
+    home=playerFolder();
+#endif
+    if(access((root+"/assets/.complete").c_str(),R_OK)){ const char*t="The pictures and models of the game are missing. Start play.command once, it fetches them."; fprintf(stderr,"%s\n",t); if(argc<2) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION,"HIT & RIDE",t,nullptr); return 1; }
     for(int i=1;i<argc;i++) if(!strncmp(argv[i],"--",2)){ setvbuf(stdout,nullptr,_IONBF,0); const int r=offline(argc,argv); graphicsDone(); const int bad=validationErrors(); if(bad>=0) printf("the validation layer found %d errors\n",bad); fflush(stdout); _exit(r?r:bad>0?3:0); }      // any option means: film or measure, no window
     return window(); }

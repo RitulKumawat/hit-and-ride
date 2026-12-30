@@ -1,4 +1,7 @@
 // Everything written on top of the picture: loading, home, dials while riding, pause, results. The page is 1080 high, as wide as the window.
+#ifdef __ANDROID__
+#include "../android/android.h"
+#endif
 #include "game.h"
 static std::string clockText(float s){ if(s<=0) return "--:--.--"; char b[32]; int m=int(s/60); snprintf(b,sizeof b,"%d:%05.2f",m,s-m*60); return b; }
 static float smooth01(float x){ x=std::clamp(x,0.f,1.f); return x*x*(3-2*x); }
@@ -31,7 +34,11 @@ bool Game::onScreen(float3 p,float Wd,float2&at,float&far) const { float4x4 V=lo
 // ================================================================ pages
 void Game::draw(id<MTLTexture> out,id<MTLCommandBuffer> cb){
     UI&u=R.ui; PAD=pad; PAGE=page; u.begin(R.OW,R.OH); if(page==LOADING||!R.w){ drawLoading(u); drawWipe(u); R.blank(out,cb); return; }
-    if(plain) {} else if(page==HOME) drawHome(u); else if(page==SHED) drawShed(u); else { if(page==RIDE) drawHud(u); if(page==PAUSED) drawPause(u); if(page==RESULT) drawResult(u); } if(!plain) drawToast(u); drawWipe(u);
+    if(plain) {} else if(page==HOME) drawHome(u); else if(page==SHED) drawShed(u); else { if(page==RIDE) drawHud(u); if(page==PAUSED) drawPause(u); if(page==RESULT) drawResult(u); } if(!plain) drawToast(u);
+#ifdef __ANDROID__
+    if(!plain) touchDraw(u,int(page));
+#endif
+    drawWipe(u);
     View v; v.race=&seen(); v.looks=page==SHED?&shedLooks:&looks; v.bare=page==SHED; v.who=page==SHED?bike:0; v.sprites=&glow; v.lights=&lamps; v.cam=shot; v.eyes=ours()&&shown==EYES; v.t=t; v.rain=show.rain; v.cut=cut; v.black=page==HOME?dim:0; v.blur=page==PAUSED?.85f:page==RESULT&&!onTv()?.45f*smooth01((pageT-.3f)*1.5f):0; cut=false; R.render(v,out,cb); }
 static float title(UI&u,float x,float y,float w,float a=1){ return u.logo(x,y,w,W(a),O(a)); }          // x, y = top left corner; returns the height
 static std::string upper(std::string s){ for(char&c:s) c=toupper(c); return s; }

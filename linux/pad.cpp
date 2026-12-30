@@ -1,5 +1,8 @@
 // Controllers. The first half, what a PlayStation controller says and understands, is the author's Windows version unchanged; the second half is how Linux reaches it.
 #include "pad.h"
+#ifdef __ANDROID__
+#include "../android/android.h"
+#endif
 #include <SDL3/SDL.h>
 #include <dirent.h>
 #include <errno.h>
@@ -84,4 +87,8 @@ static void others(){          // who is there, what is pressed
 void padStart(){ if(live||getenv("NOPAD")) return; for(auto*h:{SDL_HINT_JOYSTICK_HIDAPI_PS4,SDL_HINT_JOYSTICK_HIDAPI_PS5}) SDL_SetHint(h,"0"); sdl_=SDL_InitSubSystem(SDL_INIT_GAMEPAD); if(!sdl_) fprintf(stderr,"controllers: %s\n",SDL_GetError()); SDL_InitSubSystem(SDL_INIT_AUDIO); wake=eventfd(0,EFD_NONBLOCK|EFD_CLOEXEC); live=true; ear=std::thread(listen); }          // the hints: SDL must not talk to the PlayStation controllers as well
 void padStop(){ if(!live) return; live=false; const uint64_t one=1; if(write(wake,&one,8)!=8) perror("controller"); ear.join(); close(wake); wake=-1; for(auto&p:pads){ SDL_RumbleGamepad(p.second,0,0,0); SDL_CloseGamepad(p.second); } pads.clear(); }
 void padShake(float b,float s){ big_=b; small_=s; if(!live) return; const double now=clock_(); if(now-shookAt<.03||(fabsf(b-shook[0])<=.02f&&fabsf(s-shook[1])<=.02f&&!(b==0&&s==0&&(shook[0]>0||shook[1]>0))&&(now-shookAt<.5||(b==0&&s==0)))) return; shookAt=now; shook[0]=b; shook[1]=s; for(auto&p:pads) if(!direct_||SDL_GetGamepadVendor(p.second)!=0x054C) SDL_RumbleGamepad(p.second,Uint16(b*65535),Uint16(s*65535),1000); }          // said again twice a second, because SDL stops by itself after one
-PadState padRead(){ others(); std::lock_guard<std::mutex> l(lock_); PadState o=sonyAt>otherAt?sony_:other_; const PadState&q=sonyAt>otherAt?other_:sony_; if(!o.kind) o.kind=q.kind; if(fabsf(q.x)>fabsf(o.x)) o.x=q.x; if(fabsf(q.y)>fabsf(o.y)) o.y=q.y; o.l2=std::max(o.l2,q.l2); o.r2=std::max(o.r2,q.r2); o.down|=q.down; return o; }
+PadState padRead(){ others(); std::lock_guard<std::mutex> l(lock_); PadState o=sonyAt>otherAt?sony_:other_; const PadState&q=sonyAt>otherAt?other_:sony_; if(!o.kind) o.kind=q.kind; if(fabsf(q.x)>fabsf(o.x)) o.x=q.x; if(fabsf(q.y)>fabsf(o.y)) o.y=q.y; o.l2=std::max(o.l2,q.l2); o.r2=std::max(o.r2,q.r2); o.down|=q.down;
+#ifdef __ANDROID__
+    touchRead(o);
+#endif
+    return o; }

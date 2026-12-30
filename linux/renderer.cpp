@@ -10,7 +10,11 @@
 #include "contact.h"
 Contact contact; Pointing pointing;
 #define MUL matrix_multiply
-static const int SHD=1536;               // size of the shadow pictures
+#ifdef __ANDROID__
+static int SHD=1024;                     // size of the shadow pictures; ponytail: smaller for the phone, the offset along the normal in d_light.glsl still assumes 1536
+#else
+static int SHD=1536;                     // size of the shadow pictures
+#endif
 static const int BONES=80*32;            // room for so many bones: 80 for each of 32 riders
 static std::string slurp(const std::string&p){ std::ifstream f(p); std::stringstream s; s<<f.rdbuf(); return s.str(); }
 static float4 f4(float x,float y,float z,float w){ return simd_make_float4(x,y,z,w); }
@@ -25,7 +29,7 @@ static std::vector<MTLDevice::WantPipe> solids; static std::map<id<MTLRenderPipe
 
 // ================================================================ once, at the start
 static const id<MTLRenderPipelineState>&lines(MTLDevice&dev,const std::string&cache,const id<MTLRenderPipelineState>&p){ if(asLines.empty()){ std::vector<MTLDevice::WantPipe> w; for(auto&q:solids){ auto r=q; r.p.lines=true; r.to=&asLines[*q.to]; w.push_back(r); } dev.build(cache,w,{}); } auto i=asLines.find(p); return i==asLines.end()?p:i->second; }
-void Renderer::init(const std::string&r){
+void Renderer::init(const std::string&r){ if(getenv("SHD")) SHD=atoi(getenv("SHD"));   // for measuring
     root=r; dev=MTLCreateSystemDefaultDevice(); fx=std::make_shared<MTLFXTemporalScaler>(); q=dev->newCommandQueue(); const MTLPixelFormat hf=MTLPixelFormatRGBA16Float,scr=MTLPixelFormatBGRA8Unorm_sRGB,mv=MTLPixelFormatRG16Float; const std::vector<MTLPixelFormat> G={MTLPixelFormatRGBA8Unorm,hf,MTLPixelFormatRGBA8Unorm,mv,MTLPixelFormatRG11B10Float};
     // which shaders belong together; the driver translates them all at once, on all cores (only the first time: the results are kept in assets/cache/vulkan.pipelines)
     auto solid=[&](const char*vs,const char*fs,bool leafy=false){ const bool glows=!strcmp(fs,"wall_fs")||!strcmp(fs,"neon_fs"); return MTLDevice::Pipe{vs,fs,G,true,false,glows?-1:4,leafy}; }; auto dark=[&](const char*vs,const char*fs=nullptr){ MTLDevice::Pipe p{vs,fs,{},true}; p.clampDepth=true; return p; };
@@ -172,7 +176,7 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
         e->setRenderPipelineState(sMesh); e->setVertexBuffer(skins,0,3); if(i<2) for(auto&o:R) if(o.near){ int l=i==0&&o.lod==0?1:2; for(int k=0;k<4;k++){ e->setVertexBytes(&o.part[k],sizeof(Obj),1); mesh(e,o.m->part[l][k]); } if(!vw.bare){ e->setVertexBuffer(skins,o.jo,3); e->setVertexBytes(&o.suit,sizeof(Obj),1); mesh(e,models.suit[l]); mesh(e,models.helmet[l]); } if(o.held){ e->setVertexBytes(&o.tool,sizeof(Obj),1); mesh(e,*o.held); } if(o.cop){ e->setVertexBytes(&o.part[0],sizeof(Obj),1); mesh(e,copKit); } } if(i<2) for(auto&x:shown) if(dist(x.o.model.columns[3].xyz)<80){ e->setVertexBytes(&x.o,sizeof(Obj),1); mesh(e,*x.m); } if(i<2) for(auto&a:A) if(a.near) carShade(e,a);
         e->setVertexBytes(&plain,sizeof(Obj),1); for(auto s:near_){ if(i==0&&dist(s->c)-s->r>20) continue; mesh(e,s->plain); mesh(e,s->signs); }
         for(auto&b:bt) for(auto&p:b.k->lod[std::min(2,b.lod+1)]){ if(!b.k->shade||(b.lod==2&&i==0)) continue; Obj x=plain; x.kind=p.kind; e->setRenderPipelineState(p.kind==2?sInstA:sInst); e->setVertexBytes(&x,sizeof x,1); if(p.kind==2) e->setFragmentTexture(p.m.base,0); e->setVertexBuffer(instB[ring],b.off*sizeof(Inst),3); mesh(e,p.m,b.n); }
-        if(flora){ if(i==0){ e->setRenderPipelineState(sFlora); plants(e,{5,6},true); } else { e->setRenderPipelineState(sImp); e->setFragmentTexture(fl.impA,0); e->setVertexBytes(&f.sun,16,5); plants(e,{i==1?7:8},true); } }
+        if(flora&&!(skip()&32)){ if(i==0){ e->setRenderPipelineState(sFlora); plants(e,{5,6},true); } else { e->setRenderPipelineState(sImp); e->setFragmentTexture(fl.impA,0); e->setVertexBytes(&f.sun,16,5); plants(e,{i==1?7:8},true); } }
         e->endEncoding(); }
     if(D.night>.9f) for(int i=0;i<3;i++) if(f.lampSh[i]>=0){ MTLRenderPassDescriptor r; r.depthAttachment.texture=shadow; r.depthAttachment.slice=i; r.depthAttachment.clearDepth=0; r.depthAttachment.loadAction=MTLLoadActionClear; r.alone=i>0; stamp(&r,"1 shadow lamps"); id<MTLRenderCommandEncoder> e=cb->renderCommandEncoderWithDescriptor(r); e->setVertexBytes(&f.shadow[i],64,0); e->setVertexBytes(&now,4,4); e->setRenderPipelineState(lampShadow); e->setVertexBuffer(skins,0,3);
         for(auto&o:R) if(o.near&&simd_distance(o.part[0].model.columns[3].xyz,lampAt[i])<34){ int l=o.lod==0?1:2; for(int k=0;k<4;k++){ e->setVertexBytes(&o.part[k],sizeof(Obj),1); mesh(e,o.m->part[l][k]); } if(!vw.bare){ e->setVertexBuffer(skins,o.jo,3); e->setVertexBytes(&o.suit,sizeof(Obj),1); mesh(e,models.suit[l]); mesh(e,models.helmet[l]); } } for(auto&a:A) if(a.near&&simd_distance(a.o.model.columns[3].xyz,lampAt[i])<38) carShade(e,a); e->setVertexBytes(&plain,sizeof(Obj),1); for(auto s:near_) if(s>=&props.strips.front()&&s<=&props.strips.back()&&simd_distance(s->c,lampAt[i])<s->r+12) mesh(e,s->plain); e->endEncoding(); }

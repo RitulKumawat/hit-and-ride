@@ -1,0 +1,26 @@
+plugins { id 'com.android.application' }
+
+// -Pabi=x86_64 for the emulator. The files of the game come from ../prepare_assets.sh
+def abi = (project.findProperty('abi') ?: 'arm64-v8a').split(',')
+
+android {
+    namespace = 'io.github.hitandride'
+    compileSdk = 35
+    ndkVersion = '28.2.13676358'
+    defaultConfig {
+        applicationId 'io.github.hitandride'
+        minSdk 33          // the program links to Vulkan 1.3 by name
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+        ndk { abiFilters(*abi) }
+        externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_shared'; targets 'main', 'SDL3-shared' } }
+    }
+    externalNativeBuild { cmake { path '../../linux/CMakeLists.txt'; version '3.31.6+' } }
+    buildTypes { release { signingConfig signingConfigs.debug } }
+    sourceSets.main {
+        java.srcDirs += '../deps/SDL/android-project/app/src/main/java'
+        if (!project.hasProperty('noAssets')) assets.srcDirs += '../assets-out'
+    }
+    lint { abortOnError = false }
+}

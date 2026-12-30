@@ -41,6 +41,10 @@ void FloraSet::load(id<MTLDevice> dev,id<MTLCommandQueue> q,const std::string&ro
     if(biome==COAST){ shrub.cell=2.15f; shrub.reach=410; shrub.nearRoad=1.5f; shrub.lo=.62f; shrub.hi=1.35f; shrub.lod0=10; shrub.lod1=34; shrub.slope=.42f; tree.cell=6.2f; tree.reach=1700; tree.nearRoad=7.5f; tree.lo=.62f; tree.hi=1.75f; tree.lod0=26; tree.lod1=80; tree.slope=.42f; }
     if(biome==ALPINE){ shrub.cell=2.8f; shrub.reach=240; shrub.nearRoad=2.0f; shrub.lo=.45f; shrub.hi=.95f; shrub.lod0=9; shrub.lod1=30; shrub.slope=.40f; tree.cell=5.5f; tree.reach=1350; tree.nearRoad=6; tree.lo=.85f; tree.hi=2.4f; tree.lod0=17; tree.lod1=48; tree.slope=.46f; }
     if(biome==DESERT){ shrub.cell=2.4f; shrub.reach=330; shrub.nearRoad=.9f; shrub.lo=.8f; shrub.hi=1.9f; shrub.lod0=9; shrub.lod1=28; shrub.slope=.30f; tree.cell=11; tree.reach=900; tree.nearRoad=4.5f; tree.lo=1.3f; tree.hi=2.7f; tree.lod0=22; tree.lod1=70; tree.slope=.25f; }
+#ifdef __ANDROID__
+    // ponytail: two factors tried on one phone (Adreno 810): real models come closer, pictures stop sooner. A quality setting if faster phones ask for it.
+    { const float lk=getenv("PLANT_LOD")?atof(getenv("PLANT_LOD")):.4f, rk=getenv("PLANT_REACH")?atof(getenv("PLANT_REACH")):.5f; for(FloraU*u:{&shrub,&tree}){ u->lod0*=lk; u->lod1*=lk; u->reach*=rk; } }
+#endif
     shrub.side=int(shrub.reach*2/shrub.cell/8+1)*8; tree.side=int(tree.reach*2/tree.cell/8+1)*8; tree.family=1; int t=0; for(auto&p:kind) t+=(p.wood[0].count+p.leaf[0].count)/3; printf("%zu kinds of plants, %d triangles up close\n",kind.size(),t/int(kind.size()));
 }
 

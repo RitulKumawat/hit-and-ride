@@ -5,7 +5,6 @@
 #extension GL_EXT_scalar_block_layout : require
 #extension GL_EXT_samplerless_texture_functions : require
 #extension GL_EXT_nonuniform_qualifier : require
-#extension GL_EXT_texture_shadow_lod : require
 #define float2 vec2
 #define float3 vec3
 #define float4 vec4
@@ -84,7 +83,7 @@ bool allBelow(int2 a,int b){ return all(lessThan(a,int2(b))); }
 bool allAboveEq(int2 a,int b){ return all(greaterThanEqual(a,int2(b))); }
 float2 dimT(texture2D t){ return float2(textureSize(t,0)); }
 // one look into a shadow picture: 1 = the sun gets here
-float shadowTap(texture2DArray t,float3 at,float z){ return textureLod(sampler2DArrayShadow(t,smpSh),float4(at,z),0); }
+float shadowTap(texture2DArray t,float3 at,float z){ return textureGrad(sampler2DArrayShadow(t,smpSh),float4(at,z),vec2(0),vec2(0)); }          // gradients of nothing: the finest level, and every glslc knows it
 
 // what every surface writes down before any light is worked out
 struct GB { float4 albedo; float4 normal; float4 mat; float2 vel; };   // colour + occlusion; normal + roughness; metal, coat, see-through, type (.5 water, 1 lamp)
